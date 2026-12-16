@@ -9,7 +9,6 @@ import {
   SquareChartGantt,
   SquarePen
 } from "lucide-react";
-import avatarUrl from "../images/avatar.png";
 
 type SidebarIcon = ComponentType<{
   size?: number;
@@ -67,7 +66,6 @@ const menuItems: MenuItem[] = [
 const defaultUser: SidebarUser = {
   name: "实训用户",
   description: "个人空间",
-  avatarUrl,
   initials: "师"
 };
 

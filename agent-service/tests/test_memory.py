@@ -1,8 +1,6 @@
-import asyncio
-
 import pytest
 
-from app.agents.classroom_thread import ClassroomAgentRuntime
+from app.graphs.classroom_thread import ClassroomAgentRuntime
 from app.agents.models import ClassroomTurnRequest
 from app.config import Settings
 from app.llm.ollama_chat import LlmError

@@ -5,38 +5,25 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from .agents.classroom_thread import create_classroom_runtime
 from .agents.router import router as classroom_router
 from .config import get_settings
+from .graphs.classroom_thread import create_classroom_runtime
+from .graphs.lesson_workflow import build_lesson_graph
 from .llm.ollama_chat import OllamaChatClient
 from .mcp_client.client import create_mcp_client
 from .mcp_client.router import router as mcp_router
 from .memory.router import router as memory_router
 from .memory.store import MemoryStore
+from .observability import (
+    init_observability,
+    is_observability_enabled,
+    shutdown_observability,
+)
 from .rag.router import router as rag_router
 from .rag.service import create_rag_service
-from .workflows.lesson_workflow import build_lesson_graph
+from .tools import create_default_registry
+from .tools.router import router as tools_router
 from .workflows.router import router as lesson_router
-
-
-def _rag_search_fn(rag_service, settings, *, max_hits: int):
-    async def search(query: str, base_ids: list[str], top_k: int):
-        from .rag.models import RagSearchRequest
-
-        result = await rag_service.search(
-            RagSearchRequest(query=query, baseIds=base_ids, topK=min(top_k, max_hits))
-        )
-        return [
-            {
-                "documentName": citation.get("documentName"),
-                "headingPath": citation.get("headingPath"),
-                "snippet": citation.get("snippet"),
-                "score": citation.get("score"),
-            }
-            for citation in result.get("citations", [])
-        ]
-
-    return search
 
 
 def _package_version(name: str) -> str:
@@ -50,6 +37,7 @@ def _package_version(name: str) -> str:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     settings.agent_data_dir.mkdir(parents=True, exist_ok=True)
+    init_observability(settings)
     app.state.settings = settings
     app.state.rag = create_rag_service(settings)
     app.state.memory = await MemoryStore.create(
@@ -57,19 +45,27 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         min_confidence=settings.agent_memory_min_confidence,
         max_per_namespace=settings.agent_memory_max_per_namespace,
     )
+    app.state.tools = create_default_registry(
+        rag_service=app.state.rag,
+        memory=app.state.memory,
+        max_hits=5,
+    )
+    rag_search_tool = app.state.tools.get("rag_search").handler
     app.state.memory_llm = OllamaChatClient(
         base_url=settings.ollama_root,
         model=settings.ollama_model,
         timeout_s=settings.agent_classroom_llm_timeout_s,
     )
     app.state.classroom = await create_classroom_runtime(
-        settings, rag_service=app.state.rag, memory=app.state.memory
+        settings,
+        memory=app.state.memory,
+        search=rag_search_tool.search,
     )
     app.state.mcp = create_mcp_client(settings)
     app.state.lesson_llm = app.state.memory_llm
     app.state.lesson_workflow = build_lesson_graph(
         llm=app.state.lesson_llm,
-        search=_rag_search_fn(app.state.rag, settings, max_hits=5),
+        search=rag_search_tool.search,
     )
     try:
         yield
@@ -77,6 +73,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await app.state.classroom.close()
         await app.state.memory.close()
         await app.state.rag.close()
+        shutdown_observability()
 
 
 app = FastAPI(
@@ -89,6 +86,7 @@ app.include_router(classroom_router)
 app.include_router(memory_router)
 app.include_router(lesson_router)
 app.include_router(mcp_router)
+app.include_router(tools_router)
 
 
 @app.get("/health")
@@ -109,6 +107,9 @@ async def health() -> dict[str, object]:
         "langgraph": _package_version("langgraph"),
         "runtimeDb": str(db_path),
         "memoryDb": str(settings.agent_memory_db_path),
+        "ragDb": str(settings.rag_db_path),
+        "qdrantMode": (settings.qdrant_mode or "server").strip().lower(),
+        "observability": {"langfuse": is_observability_enabled()},
         "rag": {
             "collection": settings.qdrant_collection,
             "embeddingModel": settings.agent_embedding_model,

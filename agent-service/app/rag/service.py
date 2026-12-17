@@ -17,6 +17,7 @@ from qdrant_client import AsyncQdrantClient
 from qdrant_client.models import PointStruct
 
 from ..config import Settings
+from ..observability import observe_span
 from .chunk import Chunk, chunk_document
 from .clean import clean_document
 from .db import RagDatabase, keywords
@@ -365,6 +366,25 @@ class RagService:
         }
 
     async def search(self, request: RagSearchRequest) -> dict[str, Any]:
+        async with observe_span(
+            "rag.search",
+            as_type="retriever",
+            input={"query": request.query, "baseIds": request.baseIds, "topK": request.topK},
+            metadata={"collection": self.settings.qdrant_collection},
+        ) as observation:
+            result = await self._search_impl(request)
+            observation.update(
+                output={
+                    "refused": bool(result.get("refused")),
+                    "reason": result.get("reason"),
+                    "citationCount": len(result.get("citations") or []),
+                    "latencyMs": result.get("latencyMs"),
+                    "debug": result.get("debug"),
+                }
+            )
+            return result
+
+    async def _search_impl(self, request: RagSearchRequest) -> dict[str, Any]:
         started = time.perf_counter()
         query = (request.query or "").strip()
         top_k = max(1, min(int(request.topK or self.settings.rag_top_k), 12))
@@ -574,6 +594,18 @@ class RagService:
         }
 
 
+def create_qdrant_client(settings: Settings) -> AsyncQdrantClient:
+    """按 QDRANT_MODE 创建 Qdrant 客户端：local（本地文件模式）或 server（Docker/远程）。"""
+    mode = (settings.qdrant_mode or "server").strip().lower()
+    if mode == "local":
+        local_path = settings.qdrant_local_path
+        if not local_path.is_absolute():
+            local_path = settings.agent_data_dir / local_path
+        local_path.mkdir(parents=True, exist_ok=True)
+        return AsyncQdrantClient(path=str(local_path))
+    return AsyncQdrantClient(url=settings.qdrant_url, timeout=15)
+
+
 def create_rag_service(settings: Settings) -> RagService:
     embedder = OllamaEmbedder(
         base_url=settings.ollama_root,
@@ -582,7 +614,7 @@ def create_rag_service(settings: Settings) -> RagService:
         batch_size=settings.agent_embedding_batch_size,
         timeout_s=settings.agent_embedding_timeout_s,
     )
-    qdrant = AsyncQdrantClient(url=settings.qdrant_url, timeout=15)
+    qdrant = create_qdrant_client(settings)
     vector_index = VectorIndex(qdrant, settings.qdrant_collection, settings.agent_embedding_dim)
     return RagService(settings, embedder, vector_index, RagDatabase(settings.rag_db_path))
 

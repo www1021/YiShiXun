@@ -11,7 +11,8 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
 from ..llm.ollama_chat import ChatJsonClient, LlmError
-from .prompts import (
+from ..observability import resolve_prompt
+from ..agents.prompts import (
     ACTION_LABELS,
     ANSWER_QUALITIES,
     EVENT_TYPES,
@@ -320,7 +321,7 @@ def build_turn_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None):
         error: str | None = None
         try:
             raw = await llm.chat_json(
-                ORCHESTRATOR_SYSTEM,
+                resolve_prompt("orchestrator", ORCHESTRATOR_SYSTEM),
                 build_orchestrator_prompt(dict(state)),
                 max_tokens=500,
                 temperature=0.2,
@@ -371,7 +372,7 @@ def build_turn_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None):
         target_only = payload.get("targetStudentId") == student.get("id")
         try:
             raw = await llm.chat_json(
-                STUDENT_ACTOR_SYSTEM,
+                resolve_prompt("student_actor", STUDENT_ACTOR_SYSTEM),
                 build_student_prompt(payload),
                 max_tokens=260,
                 temperature=0.6,

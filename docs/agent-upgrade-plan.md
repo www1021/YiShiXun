@@ -72,7 +72,8 @@ YiShiXun/
 │  ├─ pyproject.toml       # uv 管理；fastapi uvicorn pydantic-settings langgraph
 │  │                       # qdrant-client httpx mcp sqlalchemy? pytest ruff
 │  ├─ app/main.py          # FastAPI，自动 /docs
-│  ├─ app/graphs/          # classroom_turn.py lesson_workflow.py
+│  ├─ app/observability.py # Langfuse traces / prompt management（无 key no-op）
+│  ├─ app/graphs/          # classroom_turn.py classroom_thread.py lesson_workflow.py
 │  ├─ app/rag/             # clean.py chunk.py embed.py index.py search.py eval
 │  ├─ app/memory/          # checkpoint.py long_term.py summarize.py
 │  ├─ app/tools/           # 工具定义（Pydantic）
@@ -82,7 +83,7 @@ YiShiXun/
 └─ docs/                   # architecture.md、experiments/*.md、interview-notes.md
 ```
 
-本机环境已确认：Python 3.13.12 ✓、uv ✓、Ollama 已安装（需确认/拉取 `bge-m3`）、Node 22 ✓、**无 Docker**（所以选 Qdrant local mode，不依赖容器）。
+本机环境已确认：Python 3.13.12 ✓、uv ✓、Ollama ✓（`bge-m3`、`qwen2.5:7b`）、Node 22 ✓、Docker ✓（Qdrant 用 Docker 容器；`QDRANT_MODE=local` 可无容器切换，数据落本地文件）。
 
 ---
 

@@ -18,6 +18,7 @@ from typing import Annotated, Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from ..llm.ollama_chat import ChatJsonClient, LlmError
+from ..observability import resolve_prompt
 
 RagSearchFn = Callable[[str, list[str], int], Awaitable[list[dict[str, Any]]]]
 REQUIRED_HEADINGS = ("教学目标", "教学重难点", "学情分析", "教学过程", "评价设计", "作业设计")
@@ -313,7 +314,7 @@ def build_lesson_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None
         error: str | None = None
         try:
             raw = await llm.chat_json(
-                LESSON_DRAFT_SYSTEM,
+                resolve_prompt("lesson_draft", LESSON_DRAFT_SYSTEM),
                 build_lesson_draft_prompt(lesson_input, knowledge),
                 max_tokens=1400,
                 temperature=0.3,
@@ -343,7 +344,7 @@ def build_lesson_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None
         error: str | None = None
         try:
             raw = await llm.chat_json(
-                LESSON_CRITIC_SYSTEM,
+                resolve_prompt("lesson_critic", LESSON_CRITIC_SYSTEM),
                 "教案（JSON）：\n"
                 + _to_json(draft_value)
                 + f"\n原始要求：学科={lesson_input.get('subject')}，年级={lesson_input.get('grade')}，"
@@ -384,7 +385,7 @@ def build_lesson_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None
         error: str | None = None
         try:
             raw = await llm.chat_json(
-                LESSON_REVISE_SYSTEM,
+                resolve_prompt("lesson_revise", LESSON_REVISE_SYSTEM),
                 build_lesson_draft_prompt(
                     lesson_input, knowledge, previous_draft=draft_value, critique=critique_value
                 ),

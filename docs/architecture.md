@@ -7,30 +7,56 @@
 
 ```mermaid
 flowchart LR
-  FE["React 前端<br/>src/"] -->|REST / SSE| BFF["Node Express BFF<br/>server/ · 端口 8787"]
+  FE["React 前端<br/>src/（基本不改）"] -->|REST / SSE| BFF["Node Express BFF<br/>server/ · 端口 8787（保留）"]
   BFF -->|"内部 HTTP<br/>AGENT_SERVICE_URL=8790"| AG["Python Agent Service<br/>agent-service/ · FastAPI"]
   BFF -.->|"/mcp · 7 个工具"| MCP["MCP Server<br/>server/mcp/"]
   AG -->|"MCP Client（Python SDK）<br/>/agent/mcp/tools · /call"| MCP
 
   subgraph AGENT["agent-service（Python 3.13 / uv）"]
-    G1["agents/classroom_turn<br/>retrieve → orchestrate → Send 并行 student_actor → observer"]
-    G2["agents/classroom_thread<br/>interrupt/resume + AsyncSqliteSaver"]
-    G3["workflows/lesson_workflow<br/>retrieve → draft → critic → (revise → critic)*"]
-    R["rag/<br/>清洗 → 父子切片 → 混合检索"]
-    M["memory/<br/>AsyncSqliteStore 长期记忆 + 会话摘要"]
-    C["mcp_client/"]
+    G1["graphs/classroom_turn<br/>LangGraph StateGraph · Send 并行 student_actor"]
+    G2["graphs/classroom_thread<br/>interrupt/resume + AsyncSqliteSaver"]
+    G3["graphs/lesson_workflow<br/>retrieve → draft → critic → (revise → critic)*"]
+    R["rag/<br/>清洗 → 父子切片 → 索引 → 混合检索"]
+    M["memory/<br/>checkpoint + 长期记忆 Store + 会话摘要"]
+    T["tools/（Pydantic 工具注册表）<br/>+ mcp_client/"]
   end
-  AG --- G1 & G2 & G3 & R & M & C
+  AG --- G1 & G2 & G3 & R & M & T
 
-  R --> QD[("Qdrant 1.20<br/>Docker 容器 yishixun-qdrant :6333")]
-  R --> BM[("SQLite FTS5<br/>agent-service/data/rag.db")]
-  G2 --> CK[("agent_runtime.db<br/>LangGraph checkpoint")]
-  M --> MM[("memory.db<br/>LangGraph Store")]
+  R --> QD[("Qdrant<br/>local mode → 可切 server")]
+  R --> BM[("SQLite FTS5<br/>BM25（jieba tokens）")]
+  G2 --> RT[("agent_runtime.db<br/>checkpoint / 长期记忆 / 索引元数据")]
+  M --> RT
+  R --> RT
   AG --> EMB["Ollama bge-m3<br/>1024 维本地 embedding"]
-  G1 & G3 --> LLM["Ollama qwen2.5:7b<br/>本地对话模型"]
-  BFF --- DB[("data/knowledge.db 等<br/>业务数据（不变）")]
+  AG --> LLM["Ollama qwen2.5:7b<br/>本地对话模型"]
+  AG --> LF["Langfuse（可选）<br/>traces / prompt / datasets"]
+  BFF --- DB[("SQLite<br/>业务数据（不变）")]
   BFF -->|"上传/删除文档同步"| R
 ```
+
+**目录结构（agent-service/app）**
+
+```
+app/
+├─ main.py              # FastAPI 装配：rag / memory / tools / classroom / lesson / mcp + /health
+├─ config.py            # pydantic-settings；QDRANT_MODE、数据库路径、Langfuse 配置
+├─ observability.py     # Langfuse traces / generations / prompt management（无 key 时 no-op）
+├─ graphs/
+│  ├─ classroom_turn.py     # 回合子图：retrieve → orchestrate → Send 并行 student_actor → observer
+│  ├─ classroom_thread.py   # 线程图：wait_for_teacher(interrupt) ↔ run_turn，会话摘要 + 长期记忆
+│  └─ lesson_workflow.py    # 备课工作流：retrieve → draft → critic → (revise → critic)* → finalize
+├─ memory/              # checkpoint.py（AsyncSqliteSaver）+ AsyncSqliteStore 长期记忆、确定性/LLM 抽取、记忆 API
+├─ tools/               # Pydantic 工具注册表（rag_search / memory_search）+ /agent/tools
+├─ mcp_client/          # Python MCP SDK 连接 Node /mcp（7 个工具）
+├─ rag/                 # 清洗、结构感知父子切片、bge-m3、Qdrant（local/server）、FTS5、RRF/MMR/拒答
+├─ agents/              # 课堂域模型、提示词、HTTP 路由
+├─ workflows/           # 教案域模型、HTTP 路由（/draft、/draft/stream SSE）
+└─ llm/                 # OllamaChatClient（JSON 输出；自动记录 Langfuse generation）
+```
+
+**数据落盘**：`agent_runtime.db` 一个文件同时保存 LangGraph checkpoint、长期记忆 Store 表、RAG 索引元数据（`rag_*` 表 + FTS5）；向量在 Qdrant（`QDRANT_MODE=server` 走 Docker/远程，`local` 走本地文件模式，数据在 `data/qdrant_local`）。
+
+**可观测性（Langfuse，可选）**：配置 `LANGFUSE_PUBLIC_KEY/SECRET_KEY` 后，课堂一轮、备课工作流、RAG 检索、每次 Ollama 调用都会上报 trace/span/generation；Prompt Management 可按名称拉取并 TTL 缓存、失败回退本地常量；`scripts/langfuse_datasets.py` 把 RAG 黄金集同步为 dataset 并跑 experiment。未配置 key 时全部 no-op。
 
 **为什么双服务**：现有 TS 业务（教案/反思/语音/导出/前端）稳定，全量重写风险高；Python 的 LangGraph / qdrant-client / 评测生态更成熟，把 Agent 能力做成独立 Runtime 用 OpenAPI + 契约测试接入，是收益最高的方案。代价是要维护契约，用 `AGENT_RUNTIME` 开关与回退路径兜底。
 
@@ -78,7 +104,7 @@ flowchart LR
   A["上传/导入文档"] --> B["清洗<br/>unicode 归一·零宽字符·页码行·重复页眉页脚·SimHash 近重复·噪声行"]
   B --> C["结构感知父子切片<br/>Markdown 标题路径栈 · parent 1200 / child 400 · 15% overlap · 表格独立"]
   C --> D["bge-m3 embedding<br/>heading_path + content"]
-  C --> E["SQLite rag.db<br/>documents/parents/chunks + FTS5(jieba search tokens)"]
+  C --> E["SQLite agent_runtime.db（rag_* 表）<br/>documents/parents/chunks + FTS5(jieba search tokens)"]
   D --> F[("Qdrant yishixun_chunks<br/>uuid5 确定性点 id + payload 过滤")]
   Q["查询"] --> G["BM25 top20"] & H["dense top20"]
   E --> G
@@ -98,7 +124,7 @@ flowchart LR
 |---|---|---|---|---|
 | 短期对话 | 线程图 state（history、pending）+ Node stateSummary.recentTimeline(最近10条) | 单会话 | 每轮追加 | 每轮注入调度/学生提示词 |
 | 会话摘要 | `sessionSummary`（线程 checkpoint 字段） | 单会话，可跨重启恢复 | 每 4 轮增量摘要（LLM，失败确定性回退） | 调度提示词“课堂前情摘要” |
-| 长期记忆 | LangGraph `AsyncSqliteStore`（`memory.db`） | 跨会话（按 `student_type` 命名空间） | 每轮反应确定性抽取；LLM 抽取 API；置信度/去重/容量淘汰 | 按学生类型召回 top-k 注入学生提示词 |
+| 长期记忆 | LangGraph `AsyncSqliteStore`（`agent_runtime.db` 内 Store 表） | 跨会话（按 `student_type` 命名空间） | 每轮反应确定性抽取；LLM 抽取 API；置信度/去重/容量淘汰 | 按学生类型召回 top-k 注入学生提示词 |
 | 工具知识 | RAG 索引（Qdrant + FTS5） | 持久 | 文档同步/重建 | retrieve 节点 / 教案 retrieve 节点 |
 
 ## 5. 接口清单
@@ -107,7 +133,7 @@ flowchart LR
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/health` | 版本、langgraph 版本、runtimeDb/memoryDb、RAG 配置 |
+| GET | `/health` | 版本、langgraph 版本、runtimeDb/memoryDb/ragDb、qdrantMode、Langfuse 是否启用、RAG 配置 |
 | POST | `/rag/search` | 混合检索（query/baseIds/topK/minScore）→ citations + refused + debug |
 | POST | `/rag/ingest` | 直接传入文本入库（清洗/切片/向量化） |
 | POST | `/rag/ingest-from-node` | 从 Node `knowledge.db` 读取指定文档并入库 |
@@ -122,6 +148,7 @@ flowchart LR
 | GET | `/agent/memory/items` `/stats` | 查询 / 统计 |
 | DELETE | `/agent/memory/items/{key}` `/namespaces` | 删除单条 / 清空命名空间（支持前缀 `exact=false`） |
 | POST | `/agent/lesson/draft` `/draft/stream` | 备课工作流（JSON / SSE 进度） |
+| GET | `/agent/tools`，POST `/agent/tools/call` | 本地工具注册表（rag_search / memory_search）：列出 schema 与直接调用 |
 | GET | `/agent/mcp/tools`，POST `/agent/mcp/call` | Python MCP Client 调用 Node `/mcp` |
 
 ### Node BFF 新增/变化（`AGENT_RUNTIME=python` 时生效）
@@ -157,18 +184,23 @@ npm run dev
 # 默认 AGENT_RUNTIME=node；要启用 Python 运行时在 .env 设 AGENT_RUNTIME=python
 ```
 
-关键环境变量见 `.env.example`：`AGENT_RUNTIME`、`AGENT_SERVICE_URL`、`AGENT_CLASSROOM_TIMEOUT_MS`、`AGENT_LESSON_TIMEOUT_MS`、`OLLAMA_MODEL`、`OLLAMA_BASE_URL`、`QDRANT_URL`、`QDRANT_COLLECTION`、`AGENT_EMBEDDING_MODEL/DIM`、`RAG_*`、`NODE_KNOWLEDGE_DB_PATH`、`NODE_MCP_URL` 等。
+关键环境变量见 `.env.example`：`AGENT_RUNTIME`、`AGENT_SERVICE_URL`、`AGENT_CLASSROOM_TIMEOUT_MS`、`AGENT_LESSON_TIMEOUT_MS`、`OLLAMA_MODEL`、`OLLAMA_BASE_URL`、`QDRANT_MODE`（`server|local`）、`QDRANT_URL`、`QDRANT_COLLECTION`、`AGENT_EMBEDDING_MODEL/DIM`、`RAG_*`、`NODE_KNOWLEDGE_DB_PATH`、`NODE_MCP_URL`、`LANGFUSE_*` 等。
+
+无 Docker 时切到 Qdrant 本地模式：在 `.env` 设 `QDRANT_MODE=local` 后重新 `npm run rag:reindex` 即可。
+
+Langfuse（可选）：配置 `LANGFUSE_PUBLIC_KEY/SECRET_KEY` 后自动上报 traces / generations；`uv run --directory agent-service python scripts/langfuse_datasets.py --sync --run` 同步 RAG 黄金集 dataset 并跑 experiment。
 
 ## 7. 测试与质量
 
 ```bash
 npm run test:ai     # Node AI 单测（42 用例，含契约/回退/控制/教案适配）
 npm run test:knowledge
-npm run test:agent  # pytest（45 passed / 2 skipped；新增 1 个需 MCP_NODE_INTEGRATION=1 的联调用例）
+npm run test:agent  # pytest（54 passed / 2 skipped；集成用例需 env 开关）
 npm run eval:validate
 ```
 
 - `agent-service/pyproject.toml`：`asyncio_mode=auto`、`addopts="--basetemp=.pytest-tmp"`、ruff line-length=100；mock LLM 全部走 `tests/fakes.py` 或测试内 Fake，不消耗真实 token。
+- 新增 `tests/test_tools.py`（工具注册表/入参校验/HTTP 接口/统一 DB 路径/Qdrant 模式切换）与 `tests/test_observability.py`（无 key no-op、prompt 回退与缓存）。
 - Qdrant 集成测试：`RAG_QDRANT_INTEGRATION=1 uv run --directory agent-service pytest tests/test_qdrant_integration.py`（需 Qdrant 容器运行）。
 - MCP 联调测试：`MCP_NODE_INTEGRATION=1` 且 Node 服务在 8787 运行时执行 `tests/test_mcp_client.py`。
 
@@ -177,4 +209,5 @@ npm run eval:validate
 - **Lesson workflow** 仅接入 Node 的 `generate` 路径，`refine` 与流式教案接口仍走 Node 链；Python 自带 `/agent/lesson/draft/stream` SSE，可作为后端能力独立演示。
 - **长期记忆召回** 目前是关键词重叠（零 embedding 成本、可解释），未接向量召回；`MemoryStore.search` 可扩展 embedder。
 - **真实 A/B 已跑但样本小**（2026-12-17，本地 qwen2.5:7b，详见 `docs/experiments/` 与 `docs/experiments/data/`）：课堂 node vs python（3 轮，盲评 node 2:1；python 均轮 11.6s vs 19.7s；首轮暴露并修复 python 调度只选 1 人的缺陷）；备课单次 vs 反思闭环（3 课题，默认阈值 80 时 0/3 触发修订，阈值 85 触发 3/3 但盲评单次 2:1、耗时约 3 倍，未验证出质量提升）；记忆开/关（3 轮，盲评 2:1、延迟无显著差异）。均为 n=3 单次运行 + 同模型盲评，只作方向性信号；下一步扩样本并用独立评委复核。
+- **Langfuse 未配置真实云端 key**：traces/prompt/datasets 代码链路已接入并通过无 key no-op 与 fake client 单测，但未在真实 Langfuse 项目上验证上报与 dataset experiment（与 Node 侧一致，属可选观测能力）。
 - **不做**：全量 Python 重写、前端重做、同时引入多个向量库、为凑关键词堆砌组件。

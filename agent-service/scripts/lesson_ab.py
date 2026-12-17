@@ -1,13 +1,17 @@
 """备课工作流真实模型 A/B：单次生成 vs 反思闭环（draft -> critic -> revise -> critic）。
 
-- 评测模型：本地 Ollama qwen2.5:7b（零 token 成本）；
-- 对比对象：单次 draft 直接产出 vs 备课工作流最终稿（max_revisions=1，阈值 80）；
-- 质量评估：盲评 pairwise（同一模型当独立评委，存在自评偏好，结论需保守解读）+ 客观结构指标；
-- 结果增量写入 docs/experiments/data/lesson-ab.json，可中断恢复。
+- 生成模型：本地 Ollama qwen2.5:7b（零 token 成本）；
+- 评委模型：独立评委 qwen2.5:14b（--judge-model 可改），避免同模型自评偏好；
+- 对比对象：单次 draft 直接产出 vs 备课工作流最终稿（max_revisions=1，阈值 85）；
+- 样本：5 个课题 × 2 次重复；
+- 分阶段执行：先全部生成（7B 常驻），再全部盲评（14B 常驻），避免模型反复换入换出；
+- 结果写入 docs/experiments/data/lesson-ab-expanded.json，可中断恢复。
 
 用法（仓库根目录）：
     uv run --directory agent-service python scripts/lesson_ab.py
-    uv run --directory agent-service python scripts/lesson_ab.py --topics 1   # 只跑第一个课题冒烟
+    uv run --directory agent-service python scripts/lesson_ab.py --phase generate   # 只生成
+    uv run --directory agent-service python scripts/lesson_ab.py --phase judge      # 只盲评
+    uv run --directory agent-service python scripts/lesson_ab.py --topics 1 --repeats 1
 """
 
 from __future__ import annotations
@@ -26,18 +30,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import get_settings  # noqa: E402
 from app.llm.ollama_chat import LlmError, OllamaChatClient  # noqa: E402
-from app.workflows.lesson_workflow import (  # noqa: E402
+from app.graphs.lesson_workflow import (  # noqa: E402
     LESSON_DRAFT_SYSTEM,
     REQUIRED_HEADINGS,
     build_initial_state,
     build_lesson_draft_prompt,
     build_lesson_graph,
+    fallback_draft,
     rule_critique,
     sanitize_draft,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OUT_PATH = REPO_ROOT / "docs" / "experiments" / "data" / "lesson-ab.json"
+OUT_PATH = REPO_ROOT / "docs" / "experiments" / "data" / "lesson-ab-expanded.json"
 
 TOPICS: list[dict[str, str]] = [
     {
@@ -66,6 +71,24 @@ TOPICS: list[dict[str, str]] = [
         "duration": "1课时",
         "studentProfile": "学生知道声音由物体振动产生，但对声音需要介质传播缺乏直观经验。",
         "textbookContext": "《义务教育科学课程标准（2022年版）》：知道声音可以在空气、水和固体中传播，真空不能传声。",
+    },
+    {
+        "id": "season",
+        "subject": "英语",
+        "grade": "小学五年级",
+        "topic": "My favourite season",
+        "duration": "1课时",
+        "studentProfile": "学生已掌握四季和常见天气词汇，但用完整句子描述喜好和原因时容易只会说 I like...。",
+        "textbookContext": "《义务教育英语课程标准（2022年版）》一级：能围绕季节话题用简单句交流喜好及原因，在语境中运用 because 表达理由。",
+    },
+    {
+        "id": "qin",
+        "subject": "历史",
+        "grade": "初中七年级",
+        "topic": "秦统一中国",
+        "duration": "1课时",
+        "studentProfile": "学生知道秦始皇统一六国，但对统一后采取的措施及其历史作用缺乏整体认识。",
+        "textbookContext": "统编版七年级上册第三单元：知道秦统一中国的史实，理解中央集权制度、统一文字货币度量衡等措施对巩固统一的作用。",
     },
 ]
 
@@ -100,8 +123,8 @@ def objective_metrics(draft: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def run_topic(
-    llm: OllamaChatClient, graph, topic: dict[str, str], index: int
+async def generate_topic(
+    llm: OllamaChatClient, graph, topic: dict[str, str]
 ) -> dict[str, Any]:
     started = time.perf_counter()
     single_error: str | None = None
@@ -115,8 +138,6 @@ async def run_topic(
         )
         single_draft = sanitize_draft(raw, topic)
     except LlmError as exc:
-        from app.workflows.lesson_workflow import fallback_draft
-
         single_draft = fallback_draft(topic)
         single_source = "fallback"
         single_error = str(exc)[:160]
@@ -133,44 +154,6 @@ async def run_topic(
         (item.get("detail") for item in trace if item.get("ok") is False),
         None,
     )
-
-    # 盲评：奇偶课题交换 A/B，消除固定位置偏好
-    swapped = index % 2 == 1
-    draft_a, draft_b = (
-        (workflow_draft, single_draft) if swapped else (single_draft, workflow_draft)
-    )
-    started = time.perf_counter()
-    judge: dict[str, Any] = {}
-    try:
-        raw_judge = await llm.chat_json(
-            JUDGE_SYSTEM,
-            build_judge_prompt(topic, draft_a, draft_b),
-            max_tokens=400,
-            temperature=0.1,
-        )
-        winner_raw = str(raw_judge.get("winner") or "").strip()
-        scores = raw_judge.get("scores") if isinstance(raw_judge.get("scores"), dict) else {}
-        single_label, workflow_label = ("B", "A") if swapped else ("A", "B")
-        if winner_raw == "tie":
-            winner = "tie"
-        elif winner_raw == single_label:
-            winner = "single"
-        elif winner_raw == workflow_label:
-            winner = "workflow"
-        else:
-            winner = "unknown"
-        judge = {
-            "winner": winner,
-            "scores": {
-                "single": scores.get(single_label),
-                "workflow": scores.get(workflow_label),
-            },
-            "reason": str(raw_judge.get("reason") or "")[:200],
-            "swapped": swapped,
-        }
-    except LlmError as exc:
-        judge = {"winner": "error", "reason": str(exc)[:160], "swapped": swapped}
-    judge_ms = round((time.perf_counter() - started) * 1000, 1)
 
     return {
         "topic": topic,
@@ -204,8 +187,51 @@ async def run_topic(
                 for item in (state.get("critiques") or [])
             ],
         },
-        "judge": {**judge, "latencyMs": judge_ms},
+        "judge": None,
     }
+
+
+async def judge_topic(
+    judge_llm: OllamaChatClient, item: dict[str, Any], swapped: bool
+) -> dict[str, Any]:
+    topic = item["topic"]
+    single_draft = item["single"]["draft"]
+    workflow_draft = item["workflow"]["draft"]
+    draft_a, draft_b = (
+        (workflow_draft, single_draft) if swapped else (single_draft, workflow_draft)
+    )
+    started = time.perf_counter()
+    try:
+        raw_judge = await judge_llm.chat_json(
+            JUDGE_SYSTEM,
+            build_judge_prompt(topic, draft_a, draft_b),
+            max_tokens=400,
+            temperature=0.1,
+        )
+        winner_raw = str(raw_judge.get("winner") or "").strip()
+        scores = raw_judge.get("scores") if isinstance(raw_judge.get("scores"), dict) else {}
+        single_label, workflow_label = ("B", "A") if swapped else ("A", "B")
+        if winner_raw == "tie":
+            winner = "tie"
+        elif winner_raw == single_label:
+            winner = "single"
+        elif winner_raw == workflow_label:
+            winner = "workflow"
+        else:
+            winner = "unknown"
+        judge: dict[str, Any] = {
+            "winner": winner,
+            "scores": {
+                "single": scores.get(single_label),
+                "workflow": scores.get(workflow_label),
+            },
+            "reason": str(raw_judge.get("reason") or "")[:200],
+            "swapped": swapped,
+        }
+    except LlmError as exc:
+        judge = {"winner": "error", "reason": str(exc)[:160], "swapped": swapped}
+    judge["latencyMs"] = round((time.perf_counter() - started) * 1000, 1)
+    return judge
 
 
 def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
@@ -214,7 +240,8 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
     workflow_scores: list[float] = []
     for item in results:
         judge = item.get("judge") or {}
-        wins[judge.get("winner", "unknown")] = wins.get(judge.get("winner", "unknown"), 0) + 1
+        key = judge.get("winner", "unknown")
+        wins[key] = wins.get(key, 0) + 1
         scores = judge.get("scores") or {}
         if isinstance(scores.get("single"), (int, float)):
             single_scores.append(float(scores["single"]))
@@ -225,7 +252,7 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
         return round(sum(values) / len(values), 1) if values else None
 
     return {
-        "topics": len(results),
+        "samples": len(results),
         "judgeWins": wins,
         "avgJudgeScoreSingle": avg(single_scores),
         "avgJudgeScoreWorkflow": avg(workflow_scores),
@@ -234,60 +261,130 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
         "avgLlmCallsSingle": avg([float(item["single"]["llmCalls"]) for item in results]),
         "avgLlmCallsWorkflow": avg([float(item["workflow"]["llmCalls"]) for item in results]),
         "workflowRevisedCount": sum(1 for item in results if (item["workflow"].get("revisionCount") or 0) > 0),
+        "avgCriticScoreBefore": avg(
+            [
+                float(item["workflow"]["critiques"][0]["overallScore"])
+                for item in results
+                if item["workflow"].get("critiques")
+                and isinstance(item["workflow"]["critiques"][0].get("overallScore"), (int, float))
+            ]
+        ),
+        "avgCriticScoreAfter": avg(
+            [
+                float(item["workflow"]["criticScore"])
+                for item in results
+                if isinstance(item["workflow"].get("criticScore"), (int, float))
+            ]
+        ),
     }
 
 
-def write_output(payload: dict[str, Any]) -> None:
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUT_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+def write_output(payload: dict[str, Any], out_path: Path) -> None:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def build_payload(
+    results: list[dict[str, Any]],
+    settings,
+    *,
+    judge_model: str,
+    repeats: int,
+) -> dict[str, Any]:
+    return {
+        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "model": settings.ollama_model,
+        "judgeModel": judge_model,
+        "config": {
+            "topics": len({item["topic"]["id"] for item in results}),
+            "repeats": repeats,
+            "maxRevisions": 1,
+            "qualityThreshold": 85.0,
+            "criticPrompt": "strict-evidence-v2",
+        },
+        "results": results,
+        "summary": summarize(results),
+    }
 
 
 async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--topics", type=int, default=len(TOPICS))
+    parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument("--phase", choices=["all", "generate", "judge"], default="all")
+    parser.add_argument("--judge-model", default="qwen2.5:14b")
+    parser.add_argument("--out", default=str(OUT_PATH))
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
 
+    out_path = Path(args.out)
     settings = get_settings()
-    llm = OllamaChatClient(
-        base_url=settings.ollama_root,
-        model=settings.ollama_model,
-        timeout_s=240.0,
-    )
-    graph = build_lesson_graph(llm=llm, search=None)
-
     existing: dict[str, Any] = {}
-    if args.resume and OUT_PATH.exists():
-        existing = json.loads(OUT_PATH.read_text(encoding="utf-8"))
-    done_ids = {item["topic"]["id"] for item in existing.get("results", [])} if args.resume else set()
+    # judge 阶段必然基于已有生成结果；--resume 用于 generate 阶段断点续跑
+    if out_path.exists() and (args.resume or args.phase == "judge"):
+        existing = json.loads(out_path.read_text(encoding="utf-8"))
+    results: list[dict[str, Any]] = list(existing.get("results", []))
+    if args.phase == "judge" and not results:
+        raise SystemExit(f"no generated results in {out_path}; run --phase generate first")
+    done_keys = {
+        (item["topic"]["id"], item.get("repeat", 1))
+        for item in results
+        if item.get("judge") is not None or args.phase == "generate"
+    }
 
-    results: list[dict[str, Any]] = list(existing.get("results", [])) if args.resume else []
-    for index, topic in enumerate(TOPICS[: args.topics]):
-        if topic["id"] in done_ids:
-            continue
-        print(f"[lesson-ab] topic={topic['id']} start")
-        item = await run_topic(llm, graph, topic, index)
-        results.append(item)
-        payload = {
-            "generatedAt": datetime.now(timezone.utc).isoformat(),
-            "model": settings.ollama_model,
-            "config": {
-                "maxRevisions": 1,
-                "qualityThreshold": 85.0,
-                "criticPrompt": "strict-evidence-v2",
-            },
-            "results": results,
-            "summary": summarize(results),
-        }
-        write_output(payload)
-        print(
-            f"[lesson-ab] topic={topic['id']} single={item['single']['latencyMs']}ms "
-            f"workflow={item['workflow']['latencyMs']}ms critic={item['workflow'].get('criticScore')} "
-            f"judge={item['judge'].get('winner')} {item['judge'].get('scores')}"
+    if args.phase in ("all", "generate"):
+        llm = OllamaChatClient(
+            base_url=settings.ollama_root,
+            model=settings.ollama_model,
+            timeout_s=240.0,
         )
+        graph = build_lesson_graph(llm=llm, search=None)
+        for repeat in range(1, args.repeats + 1):
+            for topic in TOPICS[: args.topics]:
+                key = (topic["id"], repeat)
+                if args.resume and key in done_keys and args.phase == "all":
+                    continue
+                print(f"[lesson-ab] generate topic={topic['id']} repeat={repeat} start")
+                item = await generate_topic(llm, graph, topic)
+                item["repeat"] = repeat
+                results.append(item)
+                payload = build_payload(
+                    results, settings, judge_model=args.judge_model, repeats=args.repeats
+                )
+                write_output(payload, out_path)
+                print(
+                    f"[lesson-ab] topic={topic['id']} r{repeat} single={item['single']['latencyMs']}ms "
+                    f"workflow={item['workflow']['latencyMs']}ms critic={item['workflow'].get('criticScore')} "
+                    f"rev={item['workflow'].get('revisionCount')}"
+                )
+        if args.phase == "generate":
+            print(f"[lesson-ab] generate done, written to {out_path}")
+            return
 
-    print(f"[lesson-ab] summary={json.dumps(summarize(results), ensure_ascii=False)}")
-    print(f"[lesson-ab] written to {OUT_PATH}")
+    if args.phase in ("all", "judge"):
+        judge_llm = OllamaChatClient(
+            base_url=settings.ollama_root,
+            model=args.judge_model,
+            timeout_s=180.0,
+        )
+        for index, item in enumerate(results):
+            if item.get("judge") is not None:
+                continue
+            swapped = index % 2 == 1
+            item["judge"] = await judge_topic(judge_llm, item, swapped)
+            payload = build_payload(
+                results, settings, judge_model=args.judge_model, repeats=args.repeats
+            )
+            write_output(payload, out_path)
+            print(
+                f"[lesson-ab] judge {item['topic']['id']} r{item.get('repeat', 1)}: "
+                f"{item['judge'].get('winner')} {item['judge'].get('scores')}"
+            )
+
+    payload = build_payload(results, settings, judge_model=args.judge_model, repeats=args.repeats)
+    write_output(payload, out_path)
+    print(f"[lesson-ab] summary={json.dumps(payload['summary'], ensure_ascii=False)}")
+    print(f"[lesson-ab] written to {out_path}")
 
 
 if __name__ == "__main__":

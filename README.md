@@ -23,8 +23,9 @@
 - 实时通信：WebSocket
 - 存储：better-sqlite3 本地数据库
 - AI 能力：统一模型网关（`server/ai/gateway.ts`）接入多家大模型与语音服务（通义千问、MiniMax、小米 MIMO、讯飞语音、可选 Ollama），统一超时/重试/回退/用量统计；训练评价采用 **LLM 评委**（rubric 追问证据 + 严格 JSON 校验 + 修复重试），不再使用关键词规则打分。
-- Agent Runtime（Python）：`agent-service/` 独立服务（FastAPI + LangGraph + qdrant-client + pytest + ruff），承载 RAG 2.0、课堂多智能体图、长期记忆/摘要、备课工作流与 MCP Client；Node BFF 通过 `AGENT_RUNTIME=node|python` 开关切换，Python 不可用时自动回退旧链。
-- 向量库：Qdrant 1.20（Docker，`docker compose up -d qdrant`，端口 6333）+ SQLite FTS5 混合检索；本地 embedding 为 Ollama `bge-m3`（1024 维），本地课堂/教案模型为 Ollama `qwen2.5:7b`，全程零云端 token 成本。
+- Agent Runtime（Python）：`agent-service/` 独立服务（FastAPI + LangGraph + qdrant-client + pytest + ruff），承载 RAG 2.0、课堂多智能体图（`app/graphs/`）、长期记忆/摘要、备课工作流、Pydantic 工具注册表（`app/tools/`）与 MCP Client；checkpoint / 长期记忆 / 索引元数据统一落在 `agent_runtime.db`；Node BFF 通过 `AGENT_RUNTIME=node|python` 开关切换，Python 不可用时自动回退旧链。
+- 向量库：Qdrant（`QDRANT_MODE=server` 走 Docker `docker compose up -d qdrant` :6333；`QDRANT_MODE=local` 本地文件模式无需容器）+ SQLite FTS5 混合检索；本地 embedding 为 Ollama `bge-m3`（1024 维），本地课堂/教案模型为 Ollama `qwen2.5:7b`，全程零云端 token 成本。
+- 可观测性：Node 与 Python 两侧均接入 Langfuse（traces / generations / prompt management / datasets）；Python 侧未配置 `LANGFUSE_*` 时全部 no-op，不影响本地运行。
 
 ## 模型网关与 LLM 评委
 
@@ -81,6 +82,9 @@ npx tsx scripts/experiments/classroom_ab.ts
 uv run --directory agent-service python scripts/classroom_judge.py   # 两次课堂记录盲评
 uv run --directory agent-service python scripts/lesson_ab.py         # 备课单次 vs 反思闭环
 uv run --directory agent-service python scripts/memory_ab.py         # 记忆开 vs 关
+
+# Langfuse（可选，需 LANGFUSE_PUBLIC_KEY/SECRET_KEY）：同步 RAG 黄金集 dataset 并跑 experiment
+uv run --directory agent-service python scripts/langfuse_datasets.py --sync --run
 ```
 
 ```bash
@@ -118,7 +122,7 @@ src/          前端页面与组件（React + TypeScript）
 server/       后端服务（Express + TypeScript）
 server/ai/    模型网关、工具调用循环、LLM 评委、规则预检、Prompt 管理、用量/轨迹存储
 server/mcp/   MCP Server（虚拟课堂与知识检索工具）
-agent-service/ Python Agent Service（FastAPI + LangGraph + RAG/Qdrant + 记忆 + 工作流 + MCP Client，含 pytest/ruff/scripts）
+agent-service/ Python Agent Service（FastAPI + LangGraph：graphs/ 课堂与备课图、rag/、memory/、tools/、mcp_client/、observability.py；含 pytest/ruff/scripts）
 scripts/experiments/  课堂 A/B 脚本（真实模型，HTTP 调 Node BFF）
 evals/        promptfoo 四套评测配置、自定义 provider、RAG 黄金集（评测复用生产代码）
 docs/         设计文档（architecture.md / interview-notes.md / experiments/* 复盘与 data/ 原始结果）

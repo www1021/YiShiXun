@@ -15,12 +15,14 @@ from langgraph.types import Command, interrupt
 
 from ..config import Settings
 from ..llm.ollama_chat import ChatJsonClient, LlmError, OllamaChatClient
+from ..observability import observe_span, resolve_prompt
+from ..memory.checkpoint import open_checkpointer
 from ..memory.extract import memory_candidates_from_reactions
 from ..memory.store import MemoryStore, MemoryStoreError
 from ..rag.models import RagSearchRequest
 from .classroom_turn import RagSearchFn, build_turn_graph
-from .models import ClassroomControlRequest, ClassroomSessionRequest, ClassroomTurnRequest
-from .prompts import SUMMARY_SYSTEM, build_summary_prompt
+from ..agents.models import ClassroomControlRequest, ClassroomSessionRequest, ClassroomTurnRequest
+from ..agents.prompts import SUMMARY_SYSTEM, build_summary_prompt
 
 MAX_STEER_DIRECTIVES = 5
 MAX_STEER_INSTRUCTION_LENGTH = 200
@@ -143,7 +145,7 @@ async def _summarize_session(
         return None
     try:
         raw = await llm.chat_json(
-            SUMMARY_SYSTEM,
+            resolve_prompt("summary", SUMMARY_SYSTEM),
             build_summary_prompt(previous_summary, history),
             max_tokens=360,
             temperature=0.2,
@@ -382,29 +384,60 @@ class ClassroomAgentRuntime:
                     "turnCount": int(values.get("turnCount") or 0),
                     "latencyMs": 0.0,
                 }
-            started = time.perf_counter()
-            payload = {
-                "sessionId": session_id,
-                "teacherText": request.teacherText,
-                "action": request.action or {},
-                "state": request.state or {},
-                "control": control,
-                "targetStudentId": request.targetStudentId,
-            }
-            await self._graph.ainvoke(Command(resume=payload), self._config(session_id))
-            after = await self._values(session_id)
-            last = after.get("lastResult") or {}
-            return {
-                "sessionId": session_id,
-                "status": last.get("status", "completed"),
-                "reason": None,
-                "plan": last.get("plan") or {},
-                "reactions": last.get("reactions") or [],
-                "observerTips": last.get("observerTips") or [],
-                "trace": last.get("trace") or [],
-                "turnCount": int(after.get("turnCount") or 0),
-                "latencyMs": round((time.perf_counter() - started) * 1000, 1),
-            }
+            async with observe_span(
+                "classroom.turn",
+                input={
+                    "sessionId": session_id,
+                    "teacherText": request.teacherText,
+                    "action": request.action or {},
+                    "targetStudentId": request.targetStudentId,
+                },
+                metadata={
+                    "runtime": "langgraph",
+                    "threadId": session_id,
+                    "controlMode": control["mode"],
+                },
+            ) as observation:
+                started = time.perf_counter()
+                payload = {
+                    "sessionId": session_id,
+                    "teacherText": request.teacherText,
+                    "action": request.action or {},
+                    "state": request.state or {},
+                    "control": control,
+                    "targetStudentId": request.targetStudentId,
+                }
+                await self._graph.ainvoke(Command(resume=payload), self._config(session_id))
+                after = await self._values(session_id)
+                last = after.get("lastResult") or {}
+                result = {
+                    "sessionId": session_id,
+                    "status": last.get("status", "completed"),
+                    "reason": None,
+                    "plan": last.get("plan") or {},
+                    "reactions": last.get("reactions") or [],
+                    "observerTips": last.get("observerTips") or [],
+                    "trace": last.get("trace") or [],
+                    "turnCount": int(after.get("turnCount") or 0),
+                    "latencyMs": round((time.perf_counter() - started) * 1000, 1),
+                }
+                observation.update(
+                    output={
+                        "status": result["status"],
+                        "responderIds": (result["plan"] or {}).get("responderIds") or [],
+                        "reactions": [
+                            {
+                                "studentName": reaction.get("studentName"),
+                                "answerQuality": reaction.get("answerQuality"),
+                                "generationMode": reaction.get("generationMode"),
+                            }
+                            for reaction in result["reactions"]
+                        ],
+                        "turnCount": result["turnCount"],
+                        "latencyMs": result["latencyMs"],
+                    }
+                )
+                return result
 
     async def control(self, request: ClassroomControlRequest) -> dict[str, Any]:
         session_id = request.sessionId.strip()
@@ -465,15 +498,17 @@ class ClassroomAgentRuntime:
 
 
 async def create_classroom_runtime(
-    settings: Settings, rag_service=None, memory: MemoryStore | None = None
+    settings: Settings,
+    rag_service=None,
+    memory: MemoryStore | None = None,
+    search: RagSearchFn | None = None,
 ) -> ClassroomAgentRuntime:
     llm = OllamaChatClient(
         base_url=settings.ollama_root,
         model=settings.ollama_model,
         timeout_s=settings.agent_classroom_llm_timeout_s,
     )
-    search: RagSearchFn | None = None
-    if rag_service is not None:
+    if search is None and rag_service is not None:
 
         async def search_rag(query: str, base_ids: list[str], top_k: int) -> list[dict[str, Any]]:
             result = await rag_service.search(
@@ -492,8 +527,7 @@ async def create_classroom_runtime(
         search = search_rag
 
     settings.agent_data_dir.mkdir(parents=True, exist_ok=True)
-    connection = await aiosqlite.connect(str(settings.runtime_db_path))
-    checkpointer = AsyncSqliteSaver(connection)
+    connection, checkpointer = await open_checkpointer(settings.runtime_db_path)
     return ClassroomAgentRuntime(
         settings=settings,
         llm=llm,

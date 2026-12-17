@@ -4,7 +4,7 @@ import httpx
 from fastapi import FastAPI
 
 from app.llm.ollama_chat import LlmError
-from app.workflows.lesson_workflow import (
+from app.graphs.lesson_workflow import (
     REQUIRED_HEADINGS,
     build_initial_state,
     build_lesson_graph,

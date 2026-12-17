@@ -2,7 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .classroom_thread import ClassroomAgentError, ClassroomAgentRuntime
+from ..graphs.classroom_thread import ClassroomAgentError, ClassroomAgentRuntime
 from .models import ClassroomControlRequest, ClassroomSessionRequest, ClassroomTurnRequest
 
 router = APIRouter(prefix="/agent/classroom", tags=["classroom-agent"])

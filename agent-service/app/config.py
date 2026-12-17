@@ -26,7 +26,9 @@ class Settings(BaseSettings):
     agent_embedding_batch_size: int = 16
     agent_embedding_timeout_s: float = 60.0
 
+    qdrant_mode: str = "server"  # server（Docker/远程）| local（本地文件模式，无需容器）
     qdrant_url: str = "http://127.0.0.1:6333"
+    qdrant_local_path: Path = Path("qdrant_local")
     qdrant_collection: str = "yishixun_chunks"
 
     node_knowledge_db_path: Path = Path("../data/knowledge.db")
@@ -49,17 +51,34 @@ class Settings(BaseSettings):
     node_mcp_url: str = "http://127.0.0.1:8787/mcp"
     agent_mcp_timeout_s: float = 15.0
 
+    # Langfuse 可观测性（traces / generations / prompt management / datasets）
+    # 未配置 key 时所有观测为 no-op，不影响本地开发与测试。
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_base_url: str = "https://cloud.langfuse.com"
+    langfuse_environment: str = "development"
+    langfuse_timeout_s: float = 5.0
+    langfuse_prompt_label: str = "production"
+    langfuse_prompt_cache_ttl_ms: int = 60000
+    langfuse_prompt_orchestrator: str = "yishixun-orchestrator-system"
+    langfuse_prompt_student_actor: str = "yishixun-student-actor-system"
+    langfuse_prompt_summary: str = "yishixun-summary-system"
+    langfuse_prompt_lesson_draft: str = "yishixun-lesson-draft-system"
+    langfuse_prompt_lesson_critic: str = "yishixun-lesson-critic-system"
+    langfuse_prompt_lesson_revise: str = "yishixun-lesson-revise-system"
+
     @property
     def runtime_db_path(self) -> Path:
         return self.agent_data_dir / "agent_runtime.db"
 
     @property
     def rag_db_path(self) -> Path:
-        return self.agent_data_dir / "rag.db"
+        # 索引元数据（chunks / parents / FTS5）与 checkpoint、长期记忆共用 agent_runtime.db
+        return self.runtime_db_path
 
     @property
     def agent_memory_db_path(self) -> Path:
-        return self.agent_data_dir / "memory.db"
+        return self.runtime_db_path
 
     @property
     def ollama_root(self) -> str:

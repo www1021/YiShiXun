@@ -4,7 +4,7 @@ import pytest
 import aiosqlite
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
-from app.agents.classroom_thread import ClassroomAgentError, ClassroomAgentRuntime
+from app.graphs.classroom_thread import ClassroomAgentError, ClassroomAgentRuntime
 from app.agents.models import ClassroomControlRequest, ClassroomTurnRequest
 from app.config import Settings
 from app.llm.ollama_chat import LlmError

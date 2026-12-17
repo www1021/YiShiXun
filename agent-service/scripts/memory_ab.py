@@ -1,16 +1,21 @@
 """长期记忆真实模型 A/B：同一课堂脚本，记忆开（预置往期表现记忆 + 边写边召回）vs 关。
 
-- 评测模型：本地 Ollama qwen2.5:7b（零 token 成本）；
+- 生成模型：本地 Ollama qwen2.5:7b（零 token 成本）；
+- 评委模型：独立评委 qwen2.5:14b（--judge-model 可改），避免同模型自评偏好；
 - 控制变量：同一学生画像、同一教师提问、同一目标学生（每轮点名，避免调度随机性影响）；
-- 对比指标：盲评 pairwise「哪份回答更贴合该生画像与历史表现且更能回应问题」+ 延迟/长度/质量分布；
-- 结果写入 docs/experiments/data/memory-ab.json。
+- 样本：10 轮点名脚本 × 2 次重复；
+- 分阶段执行：先全部生成（7B 常驻），再全部盲评（14B 常驻）；
+- 结果写入 docs/experiments/data/memory-ab-v2.json。
 
 用法（仓库根目录）：
     uv run --directory agent-service python scripts/memory_ab.py
+    uv run --directory agent-service python scripts/memory_ab.py --phase generate
+    uv run --directory agent-service python scripts/memory_ab.py --phase judge
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import shutil
@@ -26,16 +31,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import aiosqlite  # noqa: E402
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver  # noqa: E402
 
-from app.agents.classroom_thread import ClassroomAgentRuntime  # noqa: E402
+from app.graphs.classroom_thread import ClassroomAgentRuntime  # noqa: E402
 from app.agents.models import ClassroomSessionRequest, ClassroomTurnRequest  # noqa: E402
 from app.config import Settings, get_settings  # noqa: E402
 from app.llm.ollama_chat import LlmError, OllamaChatClient  # noqa: E402
 from app.memory.store import MemoryStore  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OUT_PATH = REPO_ROOT / "docs" / "experiments" / "data" / "memory-ab.json"
+OUT_PATH = REPO_ROOT / "docs" / "experiments" / "data" / "memory-ab-v2.json"
 
-DATA_ROOT = Path(__file__).resolve().parents[1] / "data" / "experiments" / "memory-ab"
+DATA_ROOT = Path(__file__).resolve().parents[1] / "data" / "experiments" / "memory-ab-v2"
 
 TOPIC = "分数的大小比较"
 STUDENTS: list[dict[str, Any]] = [
@@ -141,6 +146,83 @@ TURNS: list[dict[str, Any]] = [
             "topicKeywords": ["分数", "分母", "平均分", "大小比较"],
         },
     },
+    {
+        "teacherText": "林一诺，你能总结一下同分子分数比较大小的方法吗？",
+        "targetStudentId": "s1",
+        "action": {
+            "actionType": "question",
+            "questionKind": "summary",
+            "specificity": "明确",
+            "contentFocus": "归纳同分子分数比较大小的方法",
+            "topicKeywords": ["分数", "分子", "分母", "比较大小", "方法"],
+        },
+    },
+    {
+        "teacherText": "周雨桐，1/3 和 1/5 哪个大？你是怎么想的？",
+        "targetStudentId": "s3",
+        "action": {
+            "actionType": "question",
+            "questionKind": "concept",
+            "specificity": "明确",
+            "contentFocus": "比较1/3和1/5的大小",
+            "topicKeywords": ["分数", "分母", "大小比较"],
+        },
+    },
+    {
+        "teacherText": "陈思远，3/4 和 1/4 哪个大？为什么？",
+        "targetStudentId": "s2",
+        "action": {
+            "actionType": "question",
+            "questionKind": "concept",
+            "specificity": "明确",
+            "contentFocus": "同分母分数比较大小",
+            "topicKeywords": ["分数", "分子", "分母", "大小比较"],
+        },
+    },
+    {
+        "teacherText": "林一诺，为什么分母相同的时候，分子大的分数就大？",
+        "targetStudentId": "s1",
+        "action": {
+            "actionType": "follow_up",
+            "questionKind": "reasoning",
+            "specificity": "明确",
+            "contentFocus": "同分母分数比较大小的道理",
+            "topicKeywords": ["分数", "分子", "分母", "比较大小"],
+        },
+    },
+    {
+        "teacherText": "周雨桐，你能举个例子说明 1/2 比 1/3 大吗？",
+        "targetStudentId": "s3",
+        "action": {
+            "actionType": "follow_up",
+            "questionKind": "application",
+            "specificity": "明确",
+            "contentFocus": "用具体例子说明1/2大于1/3",
+            "topicKeywords": ["分数", "分母", "平均分", "大小比较"],
+        },
+    },
+    {
+        "teacherText": "陈思远，刚才同学们说 1/2 比 1/4 大，你现在同意吗？说说理由。",
+        "targetStudentId": "s2",
+        "action": {
+            "actionType": "follow_up",
+            "questionKind": "reasoning",
+            "specificity": "明确",
+            "contentFocus": "复述并解释1/2大于1/4的理由",
+            "topicKeywords": ["分数", "分母", "平均分", "大小比较"],
+        },
+    },
+    {
+        "teacherText": "林一诺，如果让你给同桌讲清楚分数比较大小，你会怎么讲？",
+        "targetStudentId": "s1",
+        "action": {
+            "actionType": "question",
+            "questionKind": "summary",
+            "specificity": "明确",
+            "contentFocus": "向同伴讲解分数比较大小的方法",
+            "topicKeywords": ["分数", "分子", "分母", "比较大小", "方法"],
+        },
+    },
 ]
 
 MEMORY_JUDGE_SYSTEM = """你是教学评价专家。下面给出一个虚拟学生的画像、往期课堂表现记录，以及该生对教师提问的两份候选回答（A 与 B）。
@@ -228,11 +310,13 @@ async def build_runtime(
 
 
 async def run_condition(
-    llm: OllamaChatClient, *, with_memory: bool
+    llm: OllamaChatClient, *, with_memory: bool, repeat: int
 ) -> list[dict[str, Any]]:
     label = "on" if with_memory else "off"
-    runtime, memory = await build_runtime(llm, DATA_ROOT / label, with_memory=with_memory)
-    session_id = f"mem-{label}-{uuid.uuid4().hex[:8]}"
+    runtime, memory = await build_runtime(
+        llm, DATA_ROOT / f"r{repeat}" / label, with_memory=with_memory
+    )
+    session_id = f"mem-{label}-r{repeat}-{uuid.uuid4().hex[:8]}"
     state = build_state_summary()
     await runtime.start_session(
         ClassroomSessionRequest(sessionId=session_id, state=state, control={"mode": "running", "directives": []})
@@ -286,7 +370,7 @@ async def run_condition(
                 }
             )
             print(
-                f"[memory-ab] {label} turn {index + 1}: {duration_ms}ms "
+                f"[memory-ab] r{repeat} {label} turn {index + 1}: {duration_ms}ms "
                 f"quality={reaction.get('answerQuality')} content={(reaction.get('content') or '')[:50]}"
             )
     finally:
@@ -296,15 +380,16 @@ async def run_condition(
     return turns
 
 
-async def judge_turn(llm: OllamaChatClient, index: int, turn: dict[str, Any]) -> dict[str, Any]:
-    off_content = str((turn["off"].get("reaction") or {}).get("content") or "")
-    on_content = str((turn["on"].get("reaction") or {}).get("content") or "")
-    swapped = index % 2 == 1
+async def judge_turn(judge_llm: OllamaChatClient, global_index: int, item: dict[str, Any]) -> dict[str, Any]:
+    turn = TURNS[item["turn"] - 1]
+    off_content = str((item["off"].get("reaction") or {}).get("content") or "")
+    on_content = str((item["on"].get("reaction") or {}).get("content") or "")
+    swapped = global_index % 2 == 1
     answer_a, answer_b = (on_content, off_content) if swapped else (off_content, on_content)
     try:
-        raw = await llm.chat_json(
+        raw = await judge_llm.chat_json(
             MEMORY_JUDGE_SYSTEM,
-            build_judge_prompt(TURNS[index], answer_a, answer_b),
+            build_judge_prompt(turn, answer_a, answer_b),
             max_tokens=300,
             temperature=0.1,
         )
@@ -323,66 +408,119 @@ async def judge_turn(llm: OllamaChatClient, index: int, turn: dict[str, Any]) ->
         return {"winner": "error", "reason": str(exc)[:160], "swapped": swapped}
 
 
-async def main() -> None:
-    settings = get_settings()
-    llm = OllamaChatClient(
-        base_url=settings.ollama_root,
-        model=settings.ollama_model,
-        timeout_s=120.0,
-    )
-    print("[memory-ab] running with memory=off")
-    off_turns = await run_condition(llm, with_memory=False)
-    print("[memory-ab] running with memory=on")
-    on_turns = await run_condition(llm, with_memory=True)
+def avg(values: list[float]) -> float | None:
+    return round(sum(values) / len(values), 1) if values else None
 
-    turns: list[dict[str, Any]] = []
-    for index, (on_turn, off_turn) in enumerate(zip(on_turns, off_turns)):
-        judged = await judge_turn(llm, index, {"on": on_turn, "off": off_turn})
-        turns.append(
-            {
-                "turn": on_turn["turn"],
-                "teacherText": on_turn["teacherText"],
-                "targetStudentId": on_turn["targetStudentId"],
-                "on": on_turn,
-                "off": off_turn,
-                "judge": judged,
-            }
-        )
-        print(
-            f"[memory-ab] judge turn {index + 1}: {judged['winner']} ({judged.get('reason')})"
-        )
 
+def summarize(runs: list[dict[str, Any]]) -> dict[str, Any]:
+    items = [turn for run in runs for turn in run.get("turns") or []]
     wins = {"memory_on": 0, "memory_off": 0, "tie": 0, "unknown": 0, "error": 0}
-    for item in turns:
-        key = item["judge"]["winner"]
+    for item in items:
+        judge = item.get("judge") or {}
+        key = judge.get("winner", "unknown")
         wins[key] = wins.get(key, 0) + 1
-
-    def avg(values: list[float]) -> float | None:
-        return round(sum(values) / len(values), 1) if values else None
-
-    summary = {
-        "turns": len(turns),
+    return {
+        "samples": len(items),
+        "repeats": len(runs),
         "judgeWins": wins,
-        "avgDurationMsOn": avg([item["on"]["durationMs"] for item in turns]),
-        "avgDurationMsOff": avg([item["off"]["durationMs"] for item in turns]),
-        "avgContentCharsOn": avg([len(str((item["on"]["reaction"] or {}).get("content") or "")) for item in turns]),
-        "avgContentCharsOff": avg([len(str((item["off"]["reaction"] or {}).get("content") or "")) for item in turns]),
-        "injectedMemoryTurns": sum(1 for item in turns if item["on"].get("injectedMemories")),
-        "qualityOn": [item["on"]["reaction"].get("answerQuality") for item in turns],
-        "qualityOff": [item["off"]["reaction"].get("answerQuality") for item in turns],
+        "avgDurationMsOn": avg([item["on"]["durationMs"] for item in items]),
+        "avgDurationMsOff": avg([item["off"]["durationMs"] for item in items]),
+        "avgContentCharsOn": avg([len(str((item["on"]["reaction"] or {}).get("content") or "")) for item in items]),
+        "avgContentCharsOff": avg([len(str((item["off"]["reaction"] or {}).get("content") or "")) for item in items]),
+        "injectedMemoryTurns": sum(1 for item in items if item["on"].get("injectedMemories")),
+        "qualityOn": [item["on"]["reaction"].get("answerQuality") for item in items],
+        "qualityOff": [item["off"]["reaction"].get("answerQuality") for item in items],
     }
-    payload = {
+
+
+def build_payload(
+    runs: list[dict[str, Any]], settings, *, judge_model: str
+) -> dict[str, Any]:
+    return {
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "model": settings.ollama_model,
+        "judgeModel": judge_model,
         "topic": TOPIC,
         "seedMemories": SEED_MEMORIES,
-        "turns": turns,
-        "summary": summary,
+        "runs": runs,
+        "summary": summarize(runs),
     }
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUT_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"[memory-ab] summary={json.dumps(summary, ensure_ascii=False)}")
-    print(f"[memory-ab] written to {OUT_PATH}")
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument("--phase", choices=["all", "generate", "judge"], default="all")
+    parser.add_argument("--judge-model", default="qwen2.5:14b")
+    parser.add_argument("--out", default=str(OUT_PATH))
+    parser.add_argument("--resume", action="store_true")
+    args = parser.parse_args()
+
+    out_path = Path(args.out)
+    settings = get_settings()
+    existing: dict[str, Any] = {}
+    if args.resume and out_path.exists():
+        existing = json.loads(out_path.read_text(encoding="utf-8"))
+    runs: list[dict[str, Any]] = list(existing.get("runs", [])) if args.resume else []
+    done_repeats = {run.get("repeat") for run in runs}
+
+    if args.phase in ("all", "generate"):
+        llm = OllamaChatClient(
+            base_url=settings.ollama_root,
+            model=settings.ollama_model,
+            timeout_s=120.0,
+        )
+        for repeat in range(1, args.repeats + 1):
+            if args.resume and repeat in done_repeats:
+                continue
+            print(f"[memory-ab] repeat {repeat}: memory=off")
+            off_turns = await run_condition(llm, with_memory=False, repeat=repeat)
+            print(f"[memory-ab] repeat {repeat}: memory=on")
+            on_turns = await run_condition(llm, with_memory=True, repeat=repeat)
+            turns = [
+                {
+                    "turn": on_turn["turn"],
+                    "teacherText": on_turn["teacherText"],
+                    "targetStudentId": on_turn["targetStudentId"],
+                    "on": on_turn,
+                    "off": off_turn,
+                    "judge": None,
+                }
+                for on_turn, off_turn in zip(on_turns, off_turns)
+            ]
+            runs.append({"repeat": repeat, "turns": turns})
+            payload = build_payload(runs, settings, judge_model=args.judge_model)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        if args.phase == "generate":
+            print(f"[memory-ab] generate done, written to {out_path}")
+            return
+
+    if args.phase in ("all", "judge"):
+        judge_llm = OllamaChatClient(
+            base_url=settings.ollama_root,
+            model=args.judge_model,
+            timeout_s=180.0,
+        )
+        global_index = 0
+        for run in runs:
+            for item in run.get("turns") or []:
+                if item.get("judge") is None:
+                    item["judge"] = await judge_turn(judge_llm, global_index, item)
+                    print(
+                        f"[memory-ab] judge r{run.get('repeat')} turn {item['turn']}: "
+                        f"{item['judge']['winner']} ({item['judge'].get('reason')})"
+                    )
+                global_index += 1
+                payload = build_payload(runs, settings, judge_model=args.judge_model)
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    payload = build_payload(runs, settings, judge_model=args.judge_model)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"[memory-ab] summary={json.dumps(payload['summary'], ensure_ascii=False)}")
+    print(f"[memory-ab] written to {out_path}")
 
 
 if __name__ == "__main__":

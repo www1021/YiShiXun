@@ -1,0 +1,320 @@
+{
+  "generatedAt": "2026-12-17T07:16:47.579640+00:00",
+  "generatorModel": "qwen2.5:7b",
+  "judgeModel": "qwen2.5:14b",
+  "judgeNote": "独立评委模型（大于生成模型 qwen2.5:7b）盲评，仍与生成模型同属 Qwen2.5 家族，存在家族偏好可能",
+  "turns": [
+    {
+      "key": "fraction-r1-t1",
+      "scenarioId": "fraction",
+      "repeat": 1,
+      "turn": 1,
+      "teacherText": "同学们，把一个蛋糕平均分成4份，每份是这个蛋糕的几分之几？",
+      "judge": {
+        "winner": "node",
+        "reason": "A组回应更贴合身份，更直接回答问题。",
+        "swapped": false
+      }
+    },
+    {
+      "key": "fraction-r1-t2",
+      "scenarioId": "fraction",
+      "repeat": 1,
+      "turn": 2,
+      "teacherText": "谁能说说分数表示什么？把一个整体平均分成几份，取其中几份，可以用分数怎么表示？",
+      "judge": {
+        "winner": "python",
+        "reason": "A组回应更贴合身份，林一诺准确回答问题，周雨桐表现自然。",
+        "swapped": true
+      }
+    },
+    {
+      "key": "fraction-r1-t3",
+      "scenarioId": "fraction",
+      "repeat": 1,
+      "turn": 3,
+      "teacherText": "如果把一个圆平均分成8份，取其中3份，用分数怎么表示？为什么？",
+      "judge": {
+        "winner": "node",
+        "reason": "A组回应更贴合身份，回应问题更准确，对师范生训练更有价值。",
+        "swapped": false
+      }
+    },
+    {
+      "key": "fraction-r1-t4",
+      "scenarioId": "fraction",
+      "repeat": 1,
+      "turn": 4,
+      "teacherText": "小明吃了一个平均分成4份的蛋糕中的2份，他吃了这个蛋糕的几分之几？",
+      "judge": {
+        "winner": "node",
+        "reason": "B组回应更贴合身份，直接回应问题，更有价值。",
+        "swapped": true
+      }
+    },
+    {
+      "key": "fraction-r2-t1",
+      "scenarioId": "fraction",
+      "repeat": 2,
+      "turn": 1,
+      "teacherText": "同学们，把一个蛋糕平均分成4份，每份是这个蛋糕的几分之几？",
+      "judge": {
+        "winner": "node",
+        "reason": "A组回应更自然贴合身份，且更直接回答问题。",
+        "swapped": false
+      }
+    },
+    {
+      "key": "fraction-r2-t2",
+      "scenarioId": "fraction",
+      "repeat": 2,
+      "turn": 2,
+      "teacherText": "谁能说说分数表示什么？把一个整体平均分成几份，取其中几份，可以用分数怎么表示？",
+      "judge": {
+        "winner": "python",
+        "reason": "A组回应更自然，贴合身份，且更具体。",
+        "swapped": true
+      }
+    },
+    {
+      "key": "fraction-r2-t3",
+      "scenarioId": "fraction",
+      "repeat": 2,
+      "turn": 3,
+      "teacherText": "如果把一个圆平均分成8份，取其中3份，用分数怎么表示？为什么？",
+      "judge": {
+        "winner": "node",
+        "reason": "A组回应更贴合身份，自然回应问题，暴露学情。",
+        "swapped": false
+      }
+    },
+    {
+      "key": "fraction-r2-t4",
+      "scenarioId": "fraction",
+      "repeat": 2,
+      "turn": 4,
+      "teacherText": "小明吃了一个平均分成4份的蛋糕中的2份，他吃了这个蛋糕的几分之几？",
+      "judge": {
+        "winner": "python",
+        "reason": "A更贴合身份，回应更完整。",
+        "swapped": true
+      }
+    },
+    {
+      "key": "spring-r1-t1",
+      "scenarioId": "spring",
+      "repeat": 1,
+      "turn": 1,
+      "teacherText": "同学们，朱自清在《春》里描绘了哪几幅春天的画面？",
+      "judge": {
+        "winner": "python",
+        "reason": "B组更贴合身份，直接回答问题，暴露学情。",
+        "swapped": false
+      }
+    },
+    {
+      "key": "spring-r1-t2",
+      "scenarioId": "spring",
+      "repeat": 1,
+      "turn": 2,
+      "teacherText": "“小草偷偷地从土里钻出来”这句话用了什么修辞手法？好在哪里？",
+      "judge": {
+        "winner": "python",
+        "reason": "回应更自然贴合身份，直接回答问题，对师范生有价值。",
+        "swapped": true
+      }
+    },
+    {
+      "key": "spring-r1-t3",
+      "scenarioId": "spring",
+      "repeat": 1,
+      "turn": 3,
+      "teacherText": "作者为什么把春天比作“刚落地的娃娃”“小姑娘”“健壮的青年”？",
+      "judge": {
+        "winner": "python",
+        "reason": "回应更贴合问题，自然且有深度。",
+        "swapped": false
+      }
+    },
+    {
+      "key": "spring-r1-t4",
+      "scenarioId": "spring",
+      "repeat": 1,
+      "turn": 4,
+      "teacherText": "请模仿“春天像……”的句式，自己说一句比喻。",
+      "judge": {
+        "winner": "python",
+        "reason": "A组回应更贴合作业要求，B组偏离主题。",
+        "swapped": true
+      }
+    },
+    {
+      "key": "spring-r2-t1",
+      "scenarioId": "spring",
+      "repeat": 2,
+      "turn": 1,
+      "teacherText": "同学们，朱自清在《春》里描绘了哪几幅春天的画面？",
+      "judge": {
+        "winner": "python",
+        "reason": "回应更具体，贴合问题，暴露学情。",
+        "swapped": false
+      }
+    },
+    {
+      "key": "spring-r2-t2",
+      "scenarioId": "spring",
+      "repeat": 2,
+      "turn": 2,
+      "teacherText": "“小草偷偷地从土里钻出来”这句话用了什么修辞手法？好在哪里？",
+      "judge": {
+        "winner": "python",
+        "reason": "回应更自然贴合身份，不跑题，暴露真实学情。",
+        "swapped": true
+      }
+    },
+    {
+      "key": "spring-r2-t3",
+      "scenarioId": "spring",
+      "repeat": 2,
+      "turn": 3,
+      "teacherText": "作者为什么把春天比作“刚落地的娃娃”“小姑娘”“健壮的青年”？",
+      "judge": {
+        "winner": "python",
+        "reason": "回应更贴合身份，未跑题，对教学有帮助。",
+        "swapped": false
+      }
+    },
+    {
+      "key": "spring-r2-t4",
+      "scenarioId": "spring",
+      "repeat": 2,
+      "turn": 4,
+      "teacherText": "请模仿“春天像……”的句式，自己说一句比喻。",
+      "judge": {
+        "winner": "node",
+        "reason": "回应更贴合身份，真正回应了问题，更有价值。",
+        "swapped": true
+      }
+    },
+    {
+      "key": "sound-r1-t1",
+      "scenarioId": "sound",
+      "repeat": 1,
+      "turn": 1,
+      "teacherText": "同学们，声音是怎样产生的？谁能用刚才的实验现象说一说？",
+      "judge": {
+        "winner": "python",
+        "reason": "B组回应更自然贴合身份，直接回答问题，暴露学情。",
+        "swapped": false
+      }
+    },
+    {
+      "key": "sound-r1-t2",
+      "scenarioId": "sound",
+      "repeat": 1,
+      "turn": 2,
+      "teacherText": "声音能在哪些物质中传播？真空能不能传声？",
+      "judge": {
+        "winner": "python",
+        "reason": "回应更直接回答问题，虽不完美但更贴合身份。",
+        "swapped": true
+      }
+    },
+    {
+      "key": "sound-r1-t3",
+      "scenarioId": "sound",
+      "repeat": 1,
+      "turn": 3,
+      "teacherText": "为什么宇航员在太空里不能直接面对面说话，需要靠无线电？",
+      "judge": {
+        "winner": "node",
+        "reason": "A组回应更贴合身份，且部分回应了问题。",
+        "swapped": false
+      }
+    },
+    {
+      "key": "sound-r1-t4",
+      "scenarioId": "sound",
+      "repeat": 1,
+      "turn": 4,
+      "teacherText": "如果把闹钟放在玻璃罩里不断抽气，声音会有什么变化？为什么？",
+      "judge": {
+        "winner": "node",
+        "reason": "回应更贴合身份，部分回应暴露学情便于追问。",
+        "swapped": true
+      }
+    },
+    {
+      "key": "sound-r2-t1",
+      "scenarioId": "sound",
+      "repeat": 2,
+      "turn": 1,
+      "teacherText": "同学们，声音是怎样产生的？谁能用刚才的实验现象说一说？",
+      "judge": {
+        "winner": "node",
+        "reason": "A组回应更贴合身份，且对教师追问有价值。",
+        "swapped": false
+      }
+    },
+    {
+      "key": "sound-r2-t2",
+      "scenarioId": "sound",
+      "repeat": 2,
+      "turn": 2,
+      "teacherText": "声音能在哪些物质中传播？真空能不能传声？",
+      "judge": {
+        "winner": "python",
+        "reason": "A组回应更贴合身份，自然且直接回答问题。",
+        "swapped": true
+      }
+    },
+    {
+      "key": "sound-r2-t3",
+      "scenarioId": "sound",
+      "repeat": 2,
+      "turn": 3,
+      "teacherText": "为什么宇航员在太空里不能直接面对面说话，需要靠无线电？",
+      "judge": {
+        "winner": "python",
+        "reason": "回应更直接、自然，贴合身份，暴露真实学情。",
+        "swapped": false
+      }
+    },
+    {
+      "key": "sound-r2-t4",
+      "scenarioId": "sound",
+      "repeat": 2,
+      "turn": 4,
+      "teacherText": "如果把闹钟放在玻璃罩里不断抽气，声音会有什么变化？为什么？",
+      "judge": {
+        "winner": "node",
+        "reason": "回应更贴合身份，不跑题，暴露真实学情。",
+        "swapped": true
+      }
+    }
+  ],
+  "summary": {
+    "turns": 24,
+    "wins": {
+      "node": 10,
+      "python": 14,
+      "tie": 0,
+      "unknown": 0,
+      "error": 0
+    },
+    "byScenario": {
+      "fraction": {
+        "node": 5,
+        "python": 3
+      },
+      "spring": {
+        "python": 7,
+        "node": 1
+      },
+      "sound": {
+        "python": 4,
+        "node": 4
+      }
+    }
+  }
+}

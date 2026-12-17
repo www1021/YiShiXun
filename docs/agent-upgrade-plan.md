@@ -11,7 +11,7 @@
 
 | JD 要求 | 关键词 | 现状（2026-12） | 差距 | 改造后怎么答 |
 |---|---|---|---|---|
-| 大模型接入 / Prompt 工程 | 多模型、降级、Prompt 版本 | ✅ 统一网关（OpenAI/Anthropic 协议、多 provider 降级、流式、usage/延迟统计）；Langfuse Prompt Management + 回退 | 缺 Prompt 版本 A/B 实验报告 | 补 promptfoo / Langfuse dataset 版本对比（v1 vs v2 分差） |
+| 大模型接入 / Prompt 工程 | 多模型、降级、Prompt 版本 | ✅ 统一网关（OpenAI/Anthropic 协议、多 provider 降级、流式、usage/延迟统计）；Langfuse Prompt Management + 回退；**Prompt 版本 A/B 已完成**（实验 05：调度 v0→v1、评审 v1→v2） | 已补：版本化对比报告 | 用实验 05 的客观指标/分差说明 prompt 迭代收益 |
 | 工具调用与稳定性 | Function Calling、参数校验、自纠 | ✅ 手写 `toolLoop`（JSON Schema 校验、错误回传自纠、trace） | 手写循环非框架；缺稳定性指标 | LangGraph 工具节点 + Pydantic schema + 自纠 ≤2 次；统计工具成功率/校验失败率/步数分布 |
 | RAG 知识库 | 清洗、切片、向量库、召回链路 | ⚠️ 仅 FTS5(BM25) + 固定 900/140 字符窗口切片 + 关键词兜底打分；**无向量、无清洗、无 rerank、无拒答、无引用评测** | **最大短板** | 全链路重构：清洗 → 结构感知父子切片 → bge-m3 → Qdrant 混合检索（BM25+dense+RRF+rerank）→ 拒答/引用；黄金集指标对比 |
 | LangGraph / AutoGen、多轮对话、任务规划、记忆管理 | 图编排、checkpoint、HITL、记忆 | ⚠️ 单轮手写编排（orchestrator 选人 + 学生/观察员角色）+ 会话内 timeline；无图状态机、无 checkpoint、无跨会话长期记忆 | 缺框架级编排与记忆 | LangGraph `StateGraph` + `Send` 并行 + `interrupt/resume` + `SqliteSaver` + 长期记忆 Store |
@@ -148,7 +148,8 @@ YiShiXun/
 
 - 主导 YiShiXun 后端 Agent 化改造：保留 Node BFF，新增 **Python FastAPI + LangGraph** Agent Runtime，实现师生课堂多智能体编排（Supervisor + `Send` 并行学生 Actor + Observer），支持**中断/恢复/指令注入**（`interrupt/resume` + checkpointer）与断点重放；Node 通过 `AGENT_RUNTIME` 开关增量切换，失败自动回退旧链。
 - 重构 RAG 链路：数据清洗 → 结构感知父子切片 → bge-m3 向量 + BM25 混合检索（RRF / 拒答 / MMR）→ 引用；自建 **24 条中文黄金集**，Recall@5 从 94.4% → **100%**，MRR@5 0.817 → **0.907**，nDCG@5 0.849 → **0.931**，无答案拒答准确率 16.7% → **100%**（0 误拒）。
-- 建立真实模型评测与复盘体系：**promptfoo** 四套配置 + 可复现 A/B 脚本（本地 Ollama qwen2.5:7b，零 API 成本）；课堂 node vs python 同题 3 轮：均轮 19.7s → 11.6s，盲评 2:1，并在过程中定位修复“python 调度只选 1 人”的真实缺陷；备课反思闭环在 7B 自评下未显收益，扩到 5 课题 × 2 重复并换独立 14B 评委后盲评 7:3 胜（均分 82.8→85.3）但耗时 3.1 倍、n=10 不显著，据此校准评审提示词并保留保守默认阈值；记忆开/关盲评 2:1、延迟无显著差异（以上 A/B 均 n=3，如实标注为弱信号）。
+- 建立真实模型评测与复盘体系：**promptfoo** 四套配置 + 可复现 A/B 脚本（本地 Ollama，零 API 成本，独立 14B 评委）；课堂 node vs python（3 主题 × 4 轮 × 2 重复 = 24 轮/运行时）：python 盲评 14:10（p≈0.54 不显著）、均轮 19.7s vs 32.6s、LLM 100% vs 61.9%，node 覆盖面/事件更丰富，并在过程中定位修复“python 调度只选 1 人”的真实缺陷；备课反思闭环（5 课题 × 2 重复）：盲评 7:3 胜（82.8→85.3）但耗时 3.1 倍、p≈0.34 不显著，据此校准评审提示词并保留保守默认阈值；记忆开/关（10 轮 × 2 重复 = 20 样本）：盲评 12:8（p≈0.50 不显著）、延迟无显著差异。全部如实标注为方向性信号，不宣称未验证的收益。
+- Prompt 工程与版本迭代：调度提示词 v0→v1 使每轮平均回应 1.29→2.0 人、会话学生类型覆盖 3.5→4.83、`off_topic` 占比 41.9%→16.7%；评审提示词 v1→v2 使打分从全 85 变为 80–82 并 3/3 给出具体问题（`docs/experiments/05-prompt-versions.md`）。
 - 工程与解耦：TS + Python 双栈、uv / pytest / ruff、OpenAPI、GitHub Actions CI；MCP Server + Client 解耦工具（Python 官 SDK 联调列出 Node 7 个工具并调用）；长期记忆 AsyncSqliteStore（置信度过滤/去重/容量淘汰/可查可删）+ 每 4 轮增量摘要。
 
 ---

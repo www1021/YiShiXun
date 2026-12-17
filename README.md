@@ -96,9 +96,10 @@ flowchart LR
 
 | 实验 | 设置 | 结果 |
 |---|---|---|
-| 课堂：Node 运行时 vs Python 运行时 | 同题 3 轮，`qwen2.5:7b` | Node 均轮 19.7s / 9 条回应，Python 修复后 11.6s / 6 条全 LLM；盲评 Node 2:1（n=3，弱信号）。首轮暴露 Python 调度只选 1 人且带姓名前缀，修提示词与清洗后覆盖多类型学生 |
+| 课堂：Node 运行时 vs Python 运行时 | 3 主题 × 4 轮 × 2 重复（24 轮/运行时），独立评委 `qwen2.5:14b` | Python 盲评 **14:10**（p≈0.54 不显著）、均轮 19.7s vs 32.6s、48 条回应全 LLM 且契约校验 100%；Node 每会话覆盖 5 类学生、2.63 人/轮、27 个事件，但 29% 回应回退（18 fallback + 6 rule）；3 轮 7B 自评时曾 node 2:1 → 结论依赖评委 |
 | 备课：单次生成 vs 反思闭环 | 5 课题 × 2 重复，独立评委 `qwen2.5:14b` | 闭环盲评 **7:3** 胜、均分 82.8 → 85.3，但耗时 36.3s → 112.7s（3.1 倍）、调用 1 → 4 次；7B 自评时曾 2:1 偏向单次 → 结论依赖评委，n=10 符号检验 p≈0.34 不显著，默认阈值仍保留 80 |
-| 记忆：开 vs 关 | 3 轮点名脚本 | 注入 3/3 轮，延迟无显著差异（5.59s vs 5.74s），盲评开记忆 2:1（n=3，弱信号） |
+| 记忆：开 vs 关 | 10 轮 × 2 重复（20 样本），独立评委 `qwen2.5:14b` | 注入 20/20 轮，盲评开记忆 **12:8**（p≈0.50 不显著）、延迟无显著差异（9.51s vs 9.16s）；开记忆时沉默学生出现 3 次 silent（关 0 次），体现“强化画像”的双刃性 |
+| Prompt 版本：调度 v0→v1 / 评审 v1→v2 | 调度 3 主题 × 4 轮 × 2 重复；评审 3 课题 | 调度：每轮平均回应 1.29→**2.0** 人、会话类型覆盖 3.5→**4.83**、`off_topic` 占比 41.9%→**16.7%**；评审：打分 85/85/85→**82/80/82** 且 3/3 给出具体问题（详见[实验 05](docs/experiments/05-prompt-versions.md)） |
 
 <details>
 <summary>测试与实验覆盖</summary>
@@ -168,6 +169,7 @@ npx tsx scripts/experiments/classroom_ab.ts       # 课堂（分别以 node / py
 uv run --directory agent-service python scripts/classroom_judge.py
 uv run --directory agent-service python scripts/lesson_ab.py
 uv run --directory agent-service python scripts/memory_ab.py
+uv run --directory agent-service python scripts/prompt_ab.py         # 调度提示词 v0 vs v1（客观指标）
 
 # Langfuse（可选，需 LANGFUSE_PUBLIC_KEY/SECRET_KEY）
 uv run --directory agent-service python scripts/langfuse_datasets.py --sync --run
@@ -198,7 +200,7 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 ## 文档
 
 - [架构设计](docs/architecture.md)：架构图、课堂时序图、接口清单、配置与取舍
-- [实验复盘](docs/experiments/)：[RAG 2.0](docs/experiments/01-rag.md) · [课堂多智能体](docs/experiments/02-classroom-multiagent.md) · [备课工作流](docs/experiments/03-lesson-workflow.md) · [长期记忆](docs/experiments/04-memory.md)
+- [实验复盘](docs/experiments/)：[RAG 2.0](docs/experiments/01-rag.md) · [课堂多智能体](docs/experiments/02-classroom-multiagent.md) · [备课工作流](docs/experiments/03-lesson-workflow.md) · [长期记忆](docs/experiments/04-memory.md) · [Prompt 版本 A/B](docs/experiments/05-prompt-versions.md)
 - [面试一页纸](docs/interview-notes.md)：项目亮点、技术选型与诚实边界
 - [Agent 改造规划](docs/agent-upgrade-plan.md)：目标架构、里程碑与指标
 

@@ -1,0 +1,1590 @@
+{
+  "generatedAt": "2026-12-17T07:14:37.151Z",
+  "runtime": "python",
+  "baseUrl": "http://127.0.0.1:8787",
+  "model": "qwen2.5:7b",
+  "repeats": 2,
+  "scenarioCount": 3,
+  "runs": [
+    {
+      "scenarioId": "fraction",
+      "scenario": {
+        "id": "fraction",
+        "config": {
+          "subject": "数学",
+          "grade": "小学三年级",
+          "topic": "分数的初步认识",
+          "classType": "普通班",
+          "trainingGoal": "提问训练",
+          "difficulty": "普通"
+        },
+        "utterances": [
+          "同学们，把一个蛋糕平均分成4份，每份是这个蛋糕的几分之几？",
+          "谁能说说分数表示什么？把一个整体平均分成几份，取其中几份，可以用分数怎么表示？",
+          "如果把一个圆平均分成8份，取其中3份，用分数怎么表示？为什么？",
+          "小明吃了一个平均分成4份的蛋糕中的2份，他吃了这个蛋糕的几分之几？"
+        ]
+      },
+      "repeat": 1,
+      "sessionId": "39356470-8705-4c50-a869-d8f801ea4d6b",
+      "students": [
+        "林一诺(top_student)",
+        "陈思远(weak_student)",
+        "周雨桐(silent_student)",
+        "王子涵(naughty_student)",
+        "赵明轩(misunderstanding_student)"
+      ],
+      "turns": [
+        {
+          "index": 1,
+          "teacherText": "同学们，把一个蛋糕平均分成4份，每份是这个蛋糕的几分之几？",
+          "durationMs": 13955,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "d720fc52-1e08-4e6e-b5de-80df8cc6da44",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定，是不是四分之一？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "平均分",
+                "几分之几"
+              ],
+              "agentReason": "学生基础薄弱，对分数概念理解不深，但尝试回答。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "bfb52380-1662-4400-b8df-b0586b574fb6",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "我不太确定，看看别的同学怎么说。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "平均分",
+                "几分之几"
+              ],
+              "agentReason": "周雨桐性格内向谨慎，担心答错，所以选择先观察其他同学的反应。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注陈思远和周雨桐的反应，适时引导他们参与讨论。"
+          ],
+          "newEvents": []
+        },
+        {
+          "index": 2,
+          "teacherText": "谁能说说分数表示什么？把一个整体平均分成几份，取其中几份，可以用分数怎么表示？",
+          "durationMs": 14743,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "4ef4d0d8-6475-4fb9-89e4-169c71b372e8",
+              "studentName": "林一诺",
+              "studentType": "top_student",
+              "content": "分数表示把一个整体平均分成几份，取其中的几份。比如，把一个苹果平均分成4份，取其中的1份，就是1/4。老师，是不是这样理解就对了？",
+              "eventType": "active_answer",
+              "answerQuality": "correct",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "整体",
+                "平均分",
+                "取其中几份"
+              ],
+              "agentReason": "回应了教师的问题，且解释清晰准确，符合正确答案。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "bfb52380-1662-4400-b8df-b0586b574fb6",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "我不太确定，看看别的同学怎么说。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "整体",
+                "平均分",
+                "取其中几份"
+              ],
+              "agentReason": "周雨桐担心答错，选择沉默并观察其他同学的反应。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注林一诺和周雨桐的表现，适时引导他们参与讨论。"
+          ],
+          "newEvents": []
+        },
+        {
+          "index": 3,
+          "teacherText": "如果把一个圆平均分成8份，取其中3份，用分数怎么表示？为什么？",
+          "durationMs": 14701,
+          "actionType": "follow_up",
+          "reactions": [
+            {
+              "studentId": "d720fc52-1e08-4e6e-b5de-80df8cc6da44",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定，是不是八分之三？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "平均分",
+                "取其中3份",
+                "用分数怎么表示"
+              ],
+              "agentReason": "学生尝试给出具体答案，但不确定，反映出基础薄弱和易混淆的概念。",
+              "triggeredBy": "教师追问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "6455cc17-8f01-4439-8c9e-42edbf25f18d",
+              "studentName": "赵明轩",
+              "studentType": "misunderstanding_student",
+              "content": "老师，我理解的是3/5，因为取了3份，总共有5份。",
+              "eventType": "wrong_answer",
+              "answerQuality": "misconception",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "平均分",
+                "取其中3份",
+                "用分数怎么表示"
+              ],
+              "agentReason": "学生把分子和分母的含义理解反了，把取的份数当作整体份数。",
+              "triggeredBy": "教师追问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注陈思远和赵明轩的表现，适时引导他们参与讨论。"
+          ],
+          "newEvents": [
+            "wrong_answer",
+            "time_risk"
+          ]
+        },
+        {
+          "index": 4,
+          "teacherText": "小明吃了一个平均分成4份的蛋糕中的2份，他吃了这个蛋糕的几分之几？",
+          "durationMs": 22379,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "bfb52380-1662-4400-b8df-b0586b574fb6",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "我不太确定，看看别的同学怎么说。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "平均分",
+                "几分之几"
+              ],
+              "agentReason": "符合学生画像中内向谨慎，不确定时保持沉默的特点。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "33132cc4-e868-472f-a74a-b2e9ac30a5a5",
+              "studentName": "王子涵",
+              "studentType": "naughty_student",
+              "content": "这蛋糕小明吃了二分之一耶！哈哈，那我吃剩下的那块不就是二分之一了？",
+              "eventType": "off_topic",
+              "answerQuality": "off_topic",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "平均分",
+                "几分之几"
+              ],
+              "agentReason": "回答偏离了分数的概念，转到了个人兴趣话题上。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注周雨桐和赵明轩的表现，适时引导他们参与讨论"
+          ],
+          "newEvents": [
+            "off_topic",
+            "discipline_issue"
+          ]
+        }
+      ],
+      "summary": {
+        "turns": 4,
+        "totalDurationMs": 65778,
+        "avgTurnDurationMs": 16445,
+        "reactionCount": 8,
+        "reactionsPerTurn": 2,
+        "llmReactionCount": 8,
+        "llmReactionRate": 1,
+        "ruleReactionCount": 0,
+        "fallbackReactionCount": 0,
+        "validationChecked": 8,
+        "validationPassedRate": 1,
+        "qualityDistribution": {
+          "partial": 5,
+          "correct": 1,
+          "misconception": 1,
+          "off_topic": 1
+        },
+        "eventsTriggered": [
+          "wrong_answer",
+          "time_risk",
+          "off_topic",
+          "discipline_issue"
+        ],
+        "observerTipCount": 4
+      }
+    },
+    {
+      "scenarioId": "fraction",
+      "scenario": {
+        "id": "fraction",
+        "config": {
+          "subject": "数学",
+          "grade": "小学三年级",
+          "topic": "分数的初步认识",
+          "classType": "普通班",
+          "trainingGoal": "提问训练",
+          "difficulty": "普通"
+        },
+        "utterances": [
+          "同学们，把一个蛋糕平均分成4份，每份是这个蛋糕的几分之几？",
+          "谁能说说分数表示什么？把一个整体平均分成几份，取其中几份，可以用分数怎么表示？",
+          "如果把一个圆平均分成8份，取其中3份，用分数怎么表示？为什么？",
+          "小明吃了一个平均分成4份的蛋糕中的2份，他吃了这个蛋糕的几分之几？"
+        ]
+      },
+      "repeat": 2,
+      "sessionId": "45fb11ab-99ab-4c0a-a318-138e6af75306",
+      "students": [
+        "林一诺(top_student)",
+        "陈思远(weak_student)",
+        "周雨桐(silent_student)",
+        "王子涵(naughty_student)",
+        "赵明轩(misunderstanding_student)"
+      ],
+      "turns": [
+        {
+          "index": 1,
+          "teacherText": "同学们，把一个蛋糕平均分成4份，每份是这个蛋糕的几分之几？",
+          "durationMs": 15474,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "0749bb51-eaff-4e01-a7a8-d47cbc6c943d",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定，是不是四分之一？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "平均分",
+                "几分之几"
+              ],
+              "agentReason": "学生基础薄弱，但尝试回答问题，表现出对概念的初步理解。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "db2be324-a19f-488b-9743-fe74dd7fdac3",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "我看看别的同学是怎么说的。",
+              "eventType": "no_response",
+              "answerQuality": "silent",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "平均分",
+                "几分之几"
+              ],
+              "agentReason": "根据学生画像，她会先观察别人怎么回答，然后决定是否发言。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注陈思远和周雨桐的反应，适时引导他们参与讨论。"
+          ],
+          "newEvents": [
+            "no_response"
+          ]
+        },
+        {
+          "index": 2,
+          "teacherText": "谁能说说分数表示什么？把一个整体平均分成几份，取其中几份，可以用分数怎么表示？",
+          "durationMs": 19082,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "d158ced7-02f1-4782-bcf5-c499408e71b8",
+              "studentName": "林一诺",
+              "studentType": "top_student",
+              "content": "分数表示把一个整体平均分成几份，取其中的几份。比如把一个苹果分成两半，取一半就是1/2。老师，这样对吗？",
+              "eventType": "active_answer",
+              "answerQuality": "correct",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "整体",
+                "平均分",
+                "取其中几份"
+              ],
+              "agentReason": "回答准确且补充了例子，符合知识点要求。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "0749bb51-eaff-4e01-a7a8-d47cbc6c943d",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定，是不是就是把一个饼分成4份，拿走其中1份就是四分之一？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "整体",
+                "平均分",
+                "取其中几份"
+              ],
+              "agentReason": "学生尝试用自己的理解作答，但表述不完全，显示了对概念的理解不深入。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注林一诺和陈思远的反应，适时引导他们参与讨论。"
+          ],
+          "newEvents": []
+        },
+        {
+          "index": 3,
+          "teacherText": "如果把一个圆平均分成8份，取其中3份，用分数怎么表示？为什么？",
+          "durationMs": 15249,
+          "actionType": "follow_up",
+          "reactions": [
+            {
+              "studentId": "0749bb51-eaff-4e01-a7a8-d47cbc6c943d",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定，是不是八分之三？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "平均分",
+                "取其中3份",
+                "用分数怎么表示"
+              ],
+              "agentReason": "陈思远尝试回答问题，但基础薄弱，容易混淆概念，因此只能部分作答。",
+              "triggeredBy": "教师追问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "db2be324-a19f-488b-9743-fe74dd7fdac3",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "我看看别的同学是怎么说的。",
+              "eventType": "no_response",
+              "answerQuality": "silent",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "平均分",
+                "取其中3份",
+                "用分数怎么表示"
+              ],
+              "agentReason": "周雨桐担心答错，选择先观察其他同学的回答。",
+              "triggeredBy": "教师追问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注陈思远和周雨桐的反应，适时引导他们参与讨论。"
+          ],
+          "newEvents": [
+            "time_risk"
+          ]
+        },
+        {
+          "index": 4,
+          "teacherText": "小明吃了一个平均分成4份的蛋糕中的2份，他吃了这个蛋糕的几分之几？",
+          "durationMs": 26391,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "d158ced7-02f1-4782-bcf5-c499408e71b8",
+              "studentName": "林一诺",
+              "studentType": "top_student",
+              "content": "小明吃了2份，蛋糕一共4份，所以他吃了\frac{2}{4}，对吧？不过是不是还可以简化一下？",
+              "eventType": "active_answer",
+              "answerQuality": "correct",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "平均分",
+                "几分之几"
+              ],
+              "agentReason": "回应了教师的问题，并且追问了能否简化分数，符合林一诺喜欢追问的习惯。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "6f9b6584-abf2-4abb-8c55-d870599b5bef",
+              "studentName": "王子涵",
+              "studentType": "naughty_student",
+              "content": "这个蛋糕不是应该分成4块吗？那小明吃了一块，就是四分之一吧？",
+              "eventType": "wrong_answer",
+              "answerQuality": "misconception",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "分数的初步认识",
+                "分数",
+                "平均分",
+                "几分之几"
+              ],
+              "agentReason": "王子涵混淆了实际吃掉的块数与分数表示的含义，容易把课堂任务转成个人兴趣话题。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注林一诺和赵明轩的反应，适时引导他们参与讨论。"
+          ],
+          "newEvents": [
+            "wrong_answer"
+          ]
+        }
+      ],
+      "summary": {
+        "turns": 4,
+        "totalDurationMs": 76196,
+        "avgTurnDurationMs": 19049,
+        "reactionCount": 8,
+        "reactionsPerTurn": 2,
+        "llmReactionCount": 8,
+        "llmReactionRate": 1,
+        "ruleReactionCount": 0,
+        "fallbackReactionCount": 0,
+        "validationChecked": 8,
+        "validationPassedRate": 1,
+        "qualityDistribution": {
+          "partial": 3,
+          "silent": 2,
+          "correct": 2,
+          "misconception": 1
+        },
+        "eventsTriggered": [
+          "no_response",
+          "time_risk",
+          "wrong_answer"
+        ],
+        "observerTipCount": 4
+      }
+    },
+    {
+      "scenarioId": "spring",
+      "scenario": {
+        "id": "spring",
+        "config": {
+          "subject": "语文",
+          "grade": "初中七年级",
+          "topic": "朱自清《春》",
+          "classType": "普通班",
+          "trainingGoal": "提问训练",
+          "difficulty": "普通"
+        },
+        "utterances": [
+          "同学们，朱自清在《春》里描绘了哪几幅春天的画面？",
+          "“小草偷偷地从土里钻出来”这句话用了什么修辞手法？好在哪里？",
+          "作者为什么把春天比作“刚落地的娃娃”“小姑娘”“健壮的青年”？",
+          "请模仿“春天像……”的句式，自己说一句比喻。"
+        ]
+      },
+      "repeat": 1,
+      "sessionId": "8ddd2610-2b60-41bd-a1fc-b8684deb88e8",
+      "students": [
+        "林一诺(top_student)",
+        "陈思远(weak_student)",
+        "周雨桐(silent_student)",
+        "王子涵(naughty_student)",
+        "赵明轩(misunderstanding_student)"
+      ],
+      "turns": [
+        {
+          "index": 1,
+          "teacherText": "同学们，朱自清在《春》里描绘了哪几幅春天的画面？",
+          "durationMs": 19338,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "85c823e9-d9f7-488c-aa77-17ed0ea609ed",
+              "studentName": "林一诺",
+              "studentType": "top_student",
+              "content": "描绘了‘春草图’、‘春花图’、‘春风图’还有‘春雨图’。还有别的吗？",
+              "eventType": "active_answer",
+              "answerQuality": "correct",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "朱自清《春》"
+              ],
+              "agentReason": "回答正确且补充追问，符合林一诺的思维敏捷和喜欢追问的特点。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "46df7999-cae8-4397-8755-ffe9b6a65134",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "我看看其他同学怎么说。",
+              "eventType": "no_response",
+              "answerQuality": "silent",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "朱自清《春》"
+              ],
+              "agentReason": "周雨桐是内向谨慎的学生，担心答错，所以选择先观察其他同学的回答。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注周雨桐的参与情况，适时引导她发言。注意王子涵是否有插话行为。"
+          ],
+          "newEvents": [
+            "no_response"
+          ]
+        },
+        {
+          "index": 2,
+          "teacherText": "“小草偷偷地从土里钻出来”这句话用了什么修辞手法？好在哪里？",
+          "durationMs": 19144,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "c5d26a69-0f71-4f4f-95e7-93e90e24f3e3",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定是拟人吧，这样写让小草像人一样动起来，挺生动的。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "朱自清《春》",
+                "好在哪里"
+              ],
+              "agentReason": "陈思远对修辞手法的理解不够深入，但通过具体例子尝试表达自己的理解。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "46df7999-cae8-4397-8755-ffe9b6a65134",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "我看看其他同学怎么说。",
+              "eventType": "no_response",
+              "answerQuality": "silent",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "朱自清《春》",
+                "好在哪里"
+              ],
+              "agentReason": "周雨桐担心答错，选择先观察其他同学的回答。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注陈思远和周雨桐的参与情况，适时引导他们发言。注意课堂氛围，避免王子涵插话。"
+          ],
+          "newEvents": []
+        },
+        {
+          "index": 3,
+          "teacherText": "作者为什么把春天比作“刚落地的娃娃”“小姑娘”“健壮的青年”？",
+          "durationMs": 17764,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "85c823e9-d9f7-488c-aa77-17ed0ea609ed",
+              "studentName": "林一诺",
+              "studentType": "top_student",
+              "content": "作者这样比喻是因为春天像刚出生的娃娃，充满了生机和活力；像小姑娘，美丽动人；像健壮的青年，充满力量。这样写出了春天的三个阶段，从萌芽到成长的过程。",
+              "eventType": "active_answer",
+              "answerQuality": "correct",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "朱自清《春》"
+              ],
+              "agentReason": "回答准确且完整解释了比喻的含义和作用。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "46df7999-cae8-4397-8755-ffe9b6a65134",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "我看看其他同学怎么说。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "朱自清《春》"
+              ],
+              "agentReason": "周雨桐担心答错，选择先观察其他同学的反应。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注林一诺和周雨桐的参与情况，适时引导他们发言。注意课堂氛围，避免王子涵插话。"
+          ],
+          "newEvents": [
+            "time_risk"
+          ]
+        },
+        {
+          "index": 4,
+          "teacherText": "请模仿“春天像……”的句式，自己说一句比喻。",
+          "durationMs": 26522,
+          "actionType": "explanation",
+          "reactions": [
+            {
+              "studentId": "c5d26a69-0f71-4f4f-95e7-93e90e24f3e3",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定，这样写小草像人一样动起来，可以吗？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "朱自清《春》",
+                "自己说一句比喻"
+              ],
+              "agentReason": "陈思远在尝试模仿句式，但不确定是否合适，符合他的认真但基础薄弱的特点。",
+              "triggeredBy": "教师讲解",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "46df7999-cae8-4397-8755-ffe9b6a65134",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "我看看其他同学怎么说。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "朱自清《春》",
+                "自己说一句比喻"
+              ],
+              "agentReason": "周雨桐担心答错，选择先观察其他同学的回答。",
+              "triggeredBy": "教师讲解",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注陈思远和周雨桐的参与情况，适时引导他们发言。注意课堂氛围，避免王子涵插话。"
+          ],
+          "newEvents": []
+        }
+      ],
+      "summary": {
+        "turns": 4,
+        "totalDurationMs": 82768,
+        "avgTurnDurationMs": 20692,
+        "reactionCount": 8,
+        "reactionsPerTurn": 2,
+        "llmReactionCount": 8,
+        "llmReactionRate": 1,
+        "ruleReactionCount": 0,
+        "fallbackReactionCount": 0,
+        "validationChecked": 8,
+        "validationPassedRate": 1,
+        "qualityDistribution": {
+          "correct": 2,
+          "silent": 2,
+          "partial": 4
+        },
+        "eventsTriggered": [
+          "no_response",
+          "time_risk"
+        ],
+        "observerTipCount": 4
+      }
+    },
+    {
+      "scenarioId": "spring",
+      "scenario": {
+        "id": "spring",
+        "config": {
+          "subject": "语文",
+          "grade": "初中七年级",
+          "topic": "朱自清《春》",
+          "classType": "普通班",
+          "trainingGoal": "提问训练",
+          "difficulty": "普通"
+        },
+        "utterances": [
+          "同学们，朱自清在《春》里描绘了哪几幅春天的画面？",
+          "“小草偷偷地从土里钻出来”这句话用了什么修辞手法？好在哪里？",
+          "作者为什么把春天比作“刚落地的娃娃”“小姑娘”“健壮的青年”？",
+          "请模仿“春天像……”的句式，自己说一句比喻。"
+        ]
+      },
+      "repeat": 2,
+      "sessionId": "d09def52-f4e5-41a9-91b5-348572eb9032",
+      "students": [
+        "林一诺(top_student)",
+        "陈思远(weak_student)",
+        "周雨桐(silent_student)",
+        "王子涵(naughty_student)",
+        "赵明轩(misunderstanding_student)"
+      ],
+      "turns": [
+        {
+          "index": 1,
+          "teacherText": "同学们，朱自清在《春》里描绘了哪几幅春天的画面？",
+          "durationMs": 20313,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "0ba260e2-e379-4d0a-831d-74a12d98e0e8",
+              "studentName": "林一诺",
+              "studentType": "top_student",
+              "content": "描绘了春草图、春花图和春风图三幅画面。不过老师，您能详细讲讲春花图里的细节吗？",
+              "eventType": "active_answer",
+              "answerQuality": "correct",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "朱自清《春》"
+              ],
+              "agentReason": "回应了老师的问题，并且提出了进一步探究的请求，符合林一诺对知识的追求和表达风格。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "f83fda9e-ea29-4db0-a322-0db3f823d7c0",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "嗯，我觉得有春草图和春花图吧。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "朱自清《春》"
+              ],
+              "agentReason": "周雨桐担心答错，但基于已有知识尝试回答。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注周雨桐的反应，适时引导她参与讨论。留意王子涵是否有插话的倾向。"
+          ],
+          "newEvents": [
+            "no_response"
+          ]
+        },
+        {
+          "index": 2,
+          "teacherText": "“小草偷偷地从土里钻出来”这句话用了什么修辞手法？好在哪里？",
+          "durationMs": 19566,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "e34ed612-851b-4496-a54a-c0003a3d66c0",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定，可能是拟人吧？这样写让人感觉小草像人一样，很生动。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "朱自清《春》",
+                "好在哪里"
+              ],
+              "agentReason": "陈思远对修辞手法的理解不够深入，但他尝试联系具体例子来表达自己的想法。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "f83fda9e-ea29-4db0-a322-0db3f823d7c0",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "听同学说说，我再想想。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "朱自清《春》",
+                "好在哪里"
+              ],
+              "agentReason": "周雨桐内向谨慎，不确定时通常保持沉默，所以选择先听听其他同学的回答再决定是否发言。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注陈思远的回答，引导他完整表达自己的想法。留意周雨桐的反应，适时给予鼓励。"
+          ],
+          "newEvents": []
+        },
+        {
+          "index": 3,
+          "teacherText": "作者为什么把春天比作“刚落地的娃娃”“小姑娘”“健壮的青年”？",
+          "durationMs": 19373,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "0ba260e2-e379-4d0a-831d-74a12d98e0e8",
+              "studentName": "林一诺",
+              "studentType": "top_student",
+              "content": "春就像娃娃一样新，像小姑娘一样美，像青年一样有活力，这样写生动地展现了春天的特点。不过老师，能具体说说春花图里都有哪些花吗？",
+              "eventType": "active_answer",
+              "answerQuality": "correct",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "朱自清《春》"
+              ],
+              "agentReason": "回应了教师的问题，并追问了具体的细节，符合top_student的特征。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "f83fda9e-ea29-4db0-a322-0db3f823d7c0",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "听同学说说，我再想想。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "朱自清《春》"
+              ],
+              "agentReason": "符合学生画像中内向谨慎的特点，担心答错，选择先观察别人再决定说不说。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注林一诺是否直接给出答案并解释，引导她适当拓展。留意王子涵是否有插话行为，及时提醒其课堂纪律。"
+          ],
+          "newEvents": [
+            "time_risk"
+          ]
+        },
+        {
+          "index": 4,
+          "teacherText": "请模仿“春天像……”的句式，自己说一句比喻。",
+          "durationMs": 25954,
+          "actionType": "explanation",
+          "reactions": [
+            {
+              "studentId": "e34ed612-851b-4496-a54a-c0003a3d66c0",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "春天像刚出生的婴儿，不完全确定是不是这个比方。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "朱自清《春》",
+                "自己说一句比喻"
+              ],
+              "agentReason": "回应了教师的问题，但表述不够完整，有犹豫和不确定。",
+              "triggeredBy": "教师讲解",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "f83fda9e-ea29-4db0-a322-0db3f823d7c0",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "听同学说说，我再想想。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "朱自清《春》",
+                "自己说一句比喻"
+              ],
+              "agentReason": "周雨桐担心答错，选择先观察别人怎么说。",
+              "triggeredBy": "教师讲解",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "继续关注陈思远的回答，引导他完整表达自己的想法。留意周雨桐的反应，适时给予鼓励。",
+            "注意王子涵是否有插话行为，及时提醒其课堂纪律。"
+          ],
+          "newEvents": []
+        }
+      ],
+      "summary": {
+        "turns": 4,
+        "totalDurationMs": 85206,
+        "avgTurnDurationMs": 21302,
+        "reactionCount": 8,
+        "reactionsPerTurn": 2,
+        "llmReactionCount": 8,
+        "llmReactionRate": 1,
+        "ruleReactionCount": 0,
+        "fallbackReactionCount": 0,
+        "validationChecked": 8,
+        "validationPassedRate": 1,
+        "qualityDistribution": {
+          "correct": 2,
+          "partial": 6
+        },
+        "eventsTriggered": [
+          "no_response",
+          "time_risk"
+        ],
+        "observerTipCount": 5
+      }
+    },
+    {
+      "scenarioId": "sound",
+      "scenario": {
+        "id": "sound",
+        "config": {
+          "subject": "科学",
+          "grade": "小学四年级",
+          "topic": "声音的传播",
+          "classType": "普通班",
+          "trainingGoal": "提问训练",
+          "difficulty": "普通"
+        },
+        "utterances": [
+          "同学们，声音是怎样产生的？谁能用刚才的实验现象说一说？",
+          "声音能在哪些物质中传播？真空能不能传声？",
+          "为什么宇航员在太空里不能直接面对面说话，需要靠无线电？",
+          "如果把闹钟放在玻璃罩里不断抽气，声音会有什么变化？为什么？"
+        ]
+      },
+      "repeat": 1,
+      "sessionId": "9c80cff7-73a4-4756-abaf-a47d71d63908",
+      "students": [
+        "林一诺(top_student)",
+        "陈思远(weak_student)",
+        "周雨桐(silent_student)",
+        "王子涵(naughty_student)",
+        "赵明轩(misunderstanding_student)"
+      ],
+      "turns": [
+        {
+          "index": 1,
+          "teacherText": "同学们，声音是怎样产生的？谁能用刚才的实验现象说一说？",
+          "durationMs": 19036,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "b552c01d-c079-4769-9693-02887c369043",
+              "studentName": "林一诺",
+              "studentType": "top_student",
+              "content": "声音是由物体振动产生的，就像我们敲鼓时，鼓皮振动发出声音。那是不是所有物体振动都能听到声音呢？",
+              "eventType": "active_answer",
+              "answerQuality": "correct",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "声音的传播",
+                "声音是怎样产生的"
+              ],
+              "agentReason": "回答了声音产生的原因，并追问了拓展问题，符合林一诺的知识水平和表达风格。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "c8a14d65-6c07-46f3-8014-b167d0bb736e",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定，是不是物体振动产生的声音？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "声音的传播",
+                "声音是怎样产生的"
+              ],
+              "agentReason": "陈思远对概念理解不深，但尝试给出答案。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注周雨桐和赵明轩的表现，适时引导他们参与讨论。"
+          ],
+          "newEvents": []
+        },
+        {
+          "index": 2,
+          "teacherText": "声音能在哪些物质中传播？真空能不能传声？",
+          "durationMs": 18176,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "c8a14d65-6c07-46f3-8014-b167d0bb736e",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定，是不是物体振动产生的声音？真空不能传声吧？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "value",
+              "topicKeywords": [
+                "声音的传播"
+              ],
+              "agentReason": "回应了教师的问题，但对具体物质和真空的传声表示不确定，反映出基础薄弱的特点。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "07fdee59-11b1-4b0e-a590-2e181283a810",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "我不是很确定，好像真空不能传声吧。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "value",
+              "topicKeywords": [
+                "声音的传播"
+              ],
+              "agentReason": "学生对真空是否能传声不确定，因此回答部分正确。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注陈思远的回答，他可能会给出不确定的答案。留意周雨桐，适时引导她参与讨论。"
+          ],
+          "newEvents": [
+            "no_response"
+          ]
+        },
+        {
+          "index": 3,
+          "teacherText": "为什么宇航员在太空里不能直接面对面说话，需要靠无线电？",
+          "durationMs": 15713,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "c8a14d65-6c07-46f3-8014-b167d0bb736e",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定，是不是因为太空没空气，声音传不出来？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "声音的传播",
+                "需要靠无线电"
+              ],
+              "agentReason": "回应了教师的问题，但没有完全理解声音在真空中的传播特性。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "07fdee59-11b1-4b0e-a590-2e181283a810",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "真空不能传声吧？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "声音的传播",
+                "需要靠无线电"
+              ],
+              "agentReason": "周雨桐担心答错，部分回答了自己知道的内容。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "留意陈思远的回答，他可能会给出不确定的答案。留意周雨桐，适时引导她参与讨论。"
+          ],
+          "newEvents": [
+            "time_risk"
+          ]
+        },
+        {
+          "index": 4,
+          "teacherText": "如果把闹钟放在玻璃罩里不断抽气，声音会有什么变化？为什么？",
+          "durationMs": 22987,
+          "actionType": "follow_up",
+          "reactions": [
+            {
+              "studentId": "c8a14d65-6c07-46f3-8014-b167d0bb736e",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定，是不是因为里面没空气，声音就传不出来了？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "声音的传播",
+                "声音会有什么变化"
+              ],
+              "agentReason": "陈思远对抽象概念容易卡住，所以会犹豫并部分联系到之前的知识点。",
+              "triggeredBy": "教师追问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "07fdee59-11b1-4b0e-a590-2e181283a810",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "我不太确定，真空不能传声吧？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "声音的传播",
+                "声音会有什么变化"
+              ],
+              "agentReason": "周雨桐担心答错，选择部分作答，表达自己的疑问。",
+              "triggeredBy": "教师追问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注陈思远的回答，他可能会给出不确定的答案。留意周雨桐，适时引导她参与讨论。"
+          ],
+          "newEvents": []
+        }
+      ],
+      "summary": {
+        "turns": 4,
+        "totalDurationMs": 75912,
+        "avgTurnDurationMs": 18978,
+        "reactionCount": 8,
+        "reactionsPerTurn": 2,
+        "llmReactionCount": 8,
+        "llmReactionRate": 1,
+        "ruleReactionCount": 0,
+        "fallbackReactionCount": 0,
+        "validationChecked": 8,
+        "validationPassedRate": 1,
+        "qualityDistribution": {
+          "correct": 1,
+          "partial": 7
+        },
+        "eventsTriggered": [
+          "no_response",
+          "time_risk"
+        ],
+        "observerTipCount": 4
+      }
+    },
+    {
+      "scenarioId": "sound",
+      "scenario": {
+        "id": "sound",
+        "config": {
+          "subject": "科学",
+          "grade": "小学四年级",
+          "topic": "声音的传播",
+          "classType": "普通班",
+          "trainingGoal": "提问训练",
+          "difficulty": "普通"
+        },
+        "utterances": [
+          "同学们，声音是怎样产生的？谁能用刚才的实验现象说一说？",
+          "声音能在哪些物质中传播？真空能不能传声？",
+          "为什么宇航员在太空里不能直接面对面说话，需要靠无线电？",
+          "如果把闹钟放在玻璃罩里不断抽气，声音会有什么变化？为什么？"
+        ]
+      },
+      "repeat": 2,
+      "sessionId": "e4cb9501-1502-4181-86ed-1db614a4a6b2",
+      "students": [
+        "林一诺(top_student)",
+        "陈思远(weak_student)",
+        "周雨桐(silent_student)",
+        "王子涵(naughty_student)",
+        "赵明轩(misunderstanding_student)"
+      ],
+      "turns": [
+        {
+          "index": 1,
+          "teacherText": "同学们，声音是怎样产生的？谁能用刚才的实验现象说一说？",
+          "durationMs": 20306,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "11846424-cfb5-4304-94d2-428618dc36db",
+              "studentName": "林一诺",
+              "studentType": "top_student",
+              "content": "声音是由物体振动产生的，就像我们敲击的鼓，鼓面振动发出声音。不过，我还想知道声音在空气中是怎么传播的，是直线传播还是曲线传播？",
+              "eventType": "active_answer",
+              "answerQuality": "correct",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "声音的传播",
+                "声音是怎样产生的"
+              ],
+              "agentReason": "回应正确解释了声音产生的原因，并追问了声音传播的方式，符合学生画像。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "a27777df-a315-4372-a644-f8d5b1f6909d",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "我……我不是很确定。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "concept",
+              "topicKeywords": [
+                "声音的传播",
+                "声音是怎样产生的"
+              ],
+              "agentReason": "学生担心答错，所以只是表达不确定感。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注周雨桐的反应，适时引导她参与讨论。留意赵明轩是否试图插话，及时提醒他集中注意力。"
+          ],
+          "newEvents": []
+        },
+        {
+          "index": 2,
+          "teacherText": "声音能在哪些物质中传播？真空能不能传声？",
+          "durationMs": 20147,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "10eb670c-4ba9-4c34-b696-251c7af88e6c",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定，声音能在空气里传播，但真空里好像不能吧？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "value",
+              "topicKeywords": [
+                "声音的传播"
+              ],
+              "agentReason": "学生对声音传播的基础有所了解，但对真空传播声音的概念不够清晰，因此回答部分正确。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "ba97042c-889f-41da-8662-5ec240c658db",
+              "studentName": "王子涵",
+              "studentType": "naughty_student",
+              "content": "老师，那是不是说声音只能在固体和液体里传播，气体不行呢？",
+              "eventType": "off_topic",
+              "answerQuality": "off_topic",
+              "questionKind": "value",
+              "topicKeywords": [
+                "声音的传播"
+              ],
+              "agentReason": "王子涵容易把话题扯到课外，所以回答偏离了声音在不同物质中传播的主题。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注陈思远的回答，适时引导他清晰表达自己的想法。留意王子涵是否试图插话，及时提醒他集中注意力。"
+          ],
+          "newEvents": [
+            "no_response",
+            "off_topic",
+            "discipline_issue"
+          ]
+        },
+        {
+          "index": 3,
+          "teacherText": "为什么宇航员在太空里不能直接面对面说话，需要靠无线电？",
+          "durationMs": 19688,
+          "actionType": "question",
+          "reactions": [
+            {
+              "studentId": "11846424-cfb5-4304-94d2-428618dc36db",
+              "studentName": "林一诺",
+              "studentType": "top_student",
+              "content": "因为声音需要介质传播，太空真空环境没有空气，所以直接说话听不到声音，得用无线电。对了，那声音在真空中是怎么传播的呢？",
+              "eventType": "active_answer",
+              "answerQuality": "correct",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "声音的传播",
+                "需要靠无线电"
+              ],
+              "agentReason": "回答正确且追问了拓展问题，符合林一诺的思维敏捷和爱追问的特点。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "a27777df-a315-4372-a644-f8d5b1f6909d",
+              "studentName": "周雨桐",
+              "studentType": "silent_student",
+              "content": "我……我不是很确定。",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "声音的传播",
+                "需要靠无线电"
+              ],
+              "agentReason": "符合周雨桐担心答错的性格特点，且知识基础有限，所以回答部分正确。",
+              "triggeredBy": "教师提问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注林一诺的回答，引导他清晰表达。留意周雨桐的反应，适时鼓励发言。"
+          ],
+          "newEvents": [
+            "time_risk"
+          ]
+        },
+        {
+          "index": 4,
+          "teacherText": "如果把闹钟放在玻璃罩里不断抽气，声音会有什么变化？为什么？",
+          "durationMs": 26897,
+          "actionType": "follow_up",
+          "reactions": [
+            {
+              "studentId": "10eb670c-4ba9-4c34-b696-251c7af88e6c",
+              "studentName": "陈思远",
+              "studentType": "weak_student",
+              "content": "我不太确定，声音在空气里能传播，但玻璃罩抽气后是不是就没有声音了？",
+              "eventType": "partial_answer",
+              "answerQuality": "partial",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "声音的传播",
+                "声音会有什么变化"
+              ],
+              "agentReason": "回应了教师的问题，但对具体细节不确定，提到了空气传播但没有完全理解真空环境的变化。",
+              "triggeredBy": "教师追问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            },
+            {
+              "studentId": "ba97042c-889f-41da-8662-5ec240c658db",
+              "studentName": "王子涵",
+              "studentType": "naughty_student",
+              "content": "老师，那闹钟的声音不是越来越小了吗？因为里面没空气了嘛！哎，对了，我们下次科学课能不能做这个实验呀？",
+              "eventType": "off_topic",
+              "answerQuality": "off_topic",
+              "questionKind": "reason",
+              "topicKeywords": [
+                "声音的传播",
+                "声音会有什么变化"
+              ],
+              "agentReason": "回应偏离了主要问题，转而讨论个人兴趣，并且提出了一个新问题。",
+              "triggeredBy": "教师追问",
+              "generationMode": "llm",
+              "validationPassed": true,
+              "validationIssues": []
+            }
+          ],
+          "observerTips": [
+            "关注陈思远的回答，适时引导他清晰表达自己的想法。留意王子涵是否试图插话，及时提醒他集中注意力。"
+          ],
+          "newEvents": []
+        }
+      ],
+      "summary": {
+        "turns": 4,
+        "totalDurationMs": 87038,
+        "avgTurnDurationMs": 21760,
+        "reactionCount": 8,
+        "reactionsPerTurn": 2,
+        "llmReactionCount": 8,
+        "llmReactionRate": 1,
+        "ruleReactionCount": 0,
+        "fallbackReactionCount": 0,
+        "validationChecked": 8,
+        "validationPassedRate": 1,
+        "qualityDistribution": {
+          "correct": 2,
+          "partial": 4,
+          "off_topic": 2
+        },
+        "eventsTriggered": [
+          "no_response",
+          "off_topic",
+          "discipline_issue",
+          "time_risk"
+        ],
+        "observerTipCount": 4
+      }
+    }
+  ],
+  "summary": {
+    "turns": 24,
+    "totalDurationMs": 472898,
+    "avgTurnDurationMs": 19704,
+    "reactionCount": 48,
+    "reactionsPerTurn": 2,
+    "llmReactionCount": 48,
+    "llmReactionRate": 1,
+    "ruleReactionCount": 0,
+    "fallbackReactionCount": 0,
+    "validationChecked": 48,
+    "validationPassedRate": 1,
+    "qualityDistribution": {
+      "partial": 29,
+      "correct": 10,
+      "misconception": 2,
+      "off_topic": 3,
+      "silent": 4
+    },
+    "eventsTriggered": [
+      "wrong_answer",
+      "time_risk",
+      "off_topic",
+      "discipline_issue",
+      "no_response",
+      "time_risk",
+      "wrong_answer",
+      "no_response",
+      "time_risk",
+      "no_response",
+      "time_risk",
+      "no_response",
+      "time_risk",
+      "no_response",
+      "off_topic",
+      "discipline_issue",
+      "time_risk"
+    ],
+    "observerTipCount": 25
+  }
+}

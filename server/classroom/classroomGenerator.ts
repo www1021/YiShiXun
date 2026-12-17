@@ -33,6 +33,10 @@ export function createClassroomState(input: Partial<ClassroomConfig>): Classroom
       observerAgentTips: 0,
       reportAgentRuns: 0
     },
+    control: {
+      mode: "running",
+      directives: []
+    },
     turnCount: 0,
     createdAt: now,
     updatedAt: now

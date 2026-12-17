@@ -20,6 +20,8 @@ type ReactionResult = {
 type GenerateReactionOptions = {
   targetStudentId?: string;
   targetOnly?: boolean;
+  /** 调度智能体通过工具选出的应答学生，优先于规则选择 */
+  responderIds?: string[];
 };
 
 export function generateStudentReactions(
@@ -57,6 +59,41 @@ export function generateStudentReactions(
   }));
 }
 
+/**
+ * 把外部智能体运行时（Python LangGraph）已经生成的学生反应落到课堂状态上：
+ * 更新学生最近记忆 / 当前状态，并按应答质量调整课堂指标。不重新调用 LLM。
+ */
+export function applyAgentReactions(
+  state: ClassroomState,
+  action: TeacherActionAnalysis,
+  reactions: StudentReaction[]
+): ReactionResult {
+  const students = state.students.map((student) => ({ ...student }));
+  const metrics = { ...state.metrics };
+  applyMetricShift(metrics, action, state);
+
+  for (const reaction of reactions) {
+    const student = students.find((item) => item.id === reaction.studentId);
+    if (!student) {
+      continue;
+    }
+    const quality = reaction.answerQuality || inferAnswerQuality(reaction.eventType);
+    student.lastReaction = reaction.content;
+    student.recentMemory = [
+      `因“${reaction.triggeredBy}”作出反应：${reaction.content}`,
+      ...(student.recentMemory || [])
+    ].slice(0, 3);
+    student.currentStatus = statusForAnswerQuality(quality);
+    applyAnswerQualityMetrics(metrics, quality, action);
+  }
+
+  return {
+    students,
+    metrics: clampMetrics(metrics),
+    reactions
+  };
+}
+
 function planStudentResponses({
   students,
   metrics,
@@ -72,9 +109,18 @@ function planStudentResponses({
   action: TeacherActionAnalysis;
   options: GenerateReactionOptions;
 }) {
-  const baseResponders = options.targetOnly && options.targetStudentId
-    ? students.filter((student) => student.id === options.targetStudentId).slice(0, 1)
-    : selectUniversalResponders(students, state, teacherText, action);
+  const agentResponders =
+    !options.targetOnly && options.responderIds?.length
+      ? students
+          .filter((student) => options.responderIds!.includes(student.id))
+          .slice(0, 3)
+      : [];
+  const baseResponders =
+    options.targetOnly && options.targetStudentId
+      ? students.filter((student) => student.id === options.targetStudentId).slice(0, 1)
+      : agentResponders.length > 0
+        ? agentResponders
+        : selectUniversalResponders(students, state, teacherText, action);
   const driftStudent = findScriptedDriftStudent({ students, state, action, options });
   const responders =
     driftStudent && !baseResponders.some((student) => student.id === driftStudent.id)
@@ -640,6 +686,19 @@ function buildStudentAnswerStyle(student: StudentAgent, answerQuality: AnswerQua
   return "像不太敢发言的学生一样，只给很短的回应。";
 }
 
+function describeBlueprint(student: StudentAgent) {
+  const blueprint = student.behaviorBlueprint;
+  if (!blueprint) {
+    return "";
+  }
+  return [
+    `目标=${blueprint.goal}`,
+    `触发条件=${blueprint.triggers.join("/")}`,
+    `表达风格=${blueprint.responseStyle}`,
+    `发言策略=${blueprint.interruptPolicy}`
+  ].join("；");
+}
+
 function buildStudentResponsePrompt({
   state,
   teacherText,
@@ -657,6 +716,7 @@ function buildStudentResponsePrompt({
   fallbackContent: string;
   previousIssues: string[];
 }) {
+  const directives = (state.control?.directives || []).map((item) => item.instruction);
   return [
     "任务：理解教师上一句课堂表达，生成一名虚拟学生的自然回应。",
     "硬性要求：",
@@ -675,7 +735,11 @@ function buildStudentResponsePrompt({
     `期望答案要点：${action.expectedPoints.join("；")}`,
     `常见误区：${action.commonMisconceptions.join("；")}`,
     `学生画像：姓名${student.name}，类型${student.type}，基础${student.knowledgeFoundation}，性格${student.personality}，当前状态${student.currentStatus}`,
+    describeBlueprint(student) ? `学生行为蓝图：${describeBlueprint(student)}` : "",
     `回应规划：answerQuality=${plan.answerQuality}；mustMention=${plan.mustMention.join("、") || "无"}；mustAvoid=${plan.mustAvoid.join("、") || "无"}；style=${plan.style}`,
+    directives.length
+      ? `训练者调控指令（必须遵守，但不得改变 answerQuality、长度上限与编号 2 的硬性要求）：${directives.join("；")}`
+      : "",
     `同画像保底回应参考：${fallbackContent}`,
     previousIssues.length
       ? `上次无效原因：${previousIssues.join("；")}。请修正后重新输出 JSON。`

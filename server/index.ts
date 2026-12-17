@@ -13,14 +13,26 @@ import {
 } from "./artifactService.js";
 import {
   createTrainingEvaluation,
-  inferTrainingType
+  inferTrainingType,
+  TrainingEvaluationError
 } from "./evaluationService.js";
+import { hasConfiguredChatProvider, listChatProviders } from "./ai/gateway.js";
+import { getLlmUsageSummary } from "./ai/usageStore.js";
+import { listAgentRuns } from "./ai/agentRunStore.js";
+import { createMcpHandler } from "@modelcontextprotocol/server";
+import { toNodeHandler } from "@modelcontextprotocol/node";
+import { callAgentService, checkAgentServiceStatus, getAgentRuntimeMode } from "./agentClient.js";
+import { syncPythonClassroomControl } from "./classroom/pythonClassroomRuntime.js";
+import { isPythonAgentRuntime } from "./classroom/pythonClassroomRuntime.js";
+import { runPythonLessonWorkflow } from "./lessonWorkflowClient.js";
+import { createClassroomMcpServer } from "./mcp/classroomMcp.js";
 import {
   ClassroomService,
   ClassroomServiceError
 } from "./classroom/classroomService.js";
 import type {
   ClassroomActionType,
+  ClassroomControlAction,
   ClassroomReport,
   ClassroomState
 } from "./classroom/classroomTypes.js";
@@ -55,7 +67,6 @@ import {
 import {
   type ChatMessage,
   type ImageContentBlock,
-  isQwenConfigured,
   streamQwenChat,
   type TextContentBlock,
   UpstreamModelError
@@ -312,7 +323,100 @@ async function searchKnowledge(options: {
 }
 
 app.get("/api/health", (_request, response) => {
-  response.json({ ok: true });
+  response.json({ ok: true, agentRuntime: getAgentRuntimeMode() });
+});
+
+app.get("/api/agent/status", async (_request, response) => {
+  response.json({
+    runtime: getAgentRuntimeMode(),
+    service: await checkAgentServiceStatus()
+  });
+});
+
+async function syncKnowledgeDocumentToAgent(documentId: string): Promise<void> {
+  if (getAgentRuntimeMode() !== "python") {
+    return;
+  }
+  try {
+    await callAgentService("/rag/ingest-from-node", {
+      body: { documentId },
+      timeoutMs: Number(process.env.AGENT_RAG_INGEST_TIMEOUT_MS || 120000)
+    });
+  } catch (error) {
+    console.warn(
+      `[agent] failed to ingest knowledge document ${documentId}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+}
+
+function removeKnowledgeDocumentFromAgent(documentId: string): void {
+  if (getAgentRuntimeMode() !== "python") {
+    return;
+  }
+  void callAgentService(`/rag/documents/${encodeURIComponent(documentId)}`, {
+    method: "DELETE",
+    timeoutMs: Number(process.env.AGENT_RAG_TIMEOUT_MS || 20000)
+  }).catch((error: unknown) => {
+    console.warn(
+      `[agent] failed to delete knowledge document ${documentId}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  });
+}
+
+app.get("/api/ai/providers", (_request, response) => {
+  response.json({
+    defaultProvider: process.env.LLM_DEFAULT_PROVIDER || "qwen",
+    fallbackOrder: process.env.LLM_FALLBACK_ORDER || "qwen,mimo,minimax",
+    providers: listChatProviders()
+  });
+});
+
+app.get("/api/ai/usage", (request, response) => {
+  const since =
+    typeof request.query.since === "string" && request.query.since.trim()
+      ? request.query.since.trim()
+      : undefined;
+  response.json(getLlmUsageSummary({ since }));
+});
+
+app.get("/api/ai/agent-runs", (request, response) => {
+  const limit = Number(request.query.limit);
+  const task =
+    typeof request.query.task === "string" && request.query.task.trim()
+      ? request.query.task.trim()
+      : undefined;
+  response.json({
+    runs: listAgentRuns({
+      limit: Number.isFinite(limit) && limit > 0 ? limit : 20,
+      task
+    })
+  });
+});
+
+const mcpHandler = createMcpHandler(() =>
+  createClassroomMcpServer({
+    classroomService,
+    searchKnowledge,
+    listAgentRuns,
+    getLlmUsageSummary
+  })
+);
+const mcpNodeHandler = toNodeHandler(mcpHandler);
+
+app.all("/mcp", (request, response) => {
+  void mcpNodeHandler(request, response, request.body).catch((error) => {
+    console.warn(
+      "[mcp] request failed:",
+      error instanceof Error ? error.message : error
+    );
+    if (!response.headersSent) {
+      response.status(500).json({ message: "MCP 请求处理失败。" });
+    }
+  });
 });
 
 app.post("/api/classroom/create", (request, response) => {
@@ -378,6 +482,31 @@ app.post("/api/classroom/action", async (request, response) => {
             : undefined
       })
     );
+  } catch (error) {
+    handleClassroomError(error, response);
+  }
+});
+
+app.post("/api/classroom/control", async (request, response) => {
+  try {
+    const action = normalizeClassroomControlAction(request.body?.action);
+    const instruction =
+      typeof request.body?.instruction === "string" ? request.body.instruction : undefined;
+    const result = classroomService.controlClassroom({
+      sessionId:
+        typeof request.body?.sessionId === "string" ? request.body.sessionId : "",
+      action,
+      instruction
+    });
+    await syncPythonClassroomControl(result.classroomState.sessionId, action, instruction).catch(
+      (error) => {
+        console.warn(
+          "[classroom-agents] 同步课堂控制到 Python 运行时失败:",
+          error instanceof Error ? error.message : error
+        );
+      }
+    );
+    response.json(result);
   } catch (error) {
     handleClassroomError(error, response);
   }
@@ -464,17 +593,39 @@ app.post("/api/evaluations", express.json({ limit: "1mb" }), async (request, res
       }
     },
     async (observation) => {
-      const evaluation = createTrainingEvaluation({
-        conversationId: conversation.id,
-        trainingType: conversation.trainingType,
-        messages: conversation.messages,
-        citations: conversation.citations
-      });
+      let evaluation: TrainingEvaluation;
+      try {
+        evaluation = await createTrainingEvaluation({
+          conversationId: conversation.id,
+          trainingType: conversation.trainingType,
+          messages: conversation.messages,
+          citations: conversation.citations
+        });
+      } catch (error) {
+        const message =
+          error instanceof TrainingEvaluationError
+            ? error.message
+            : "LLM 评委生成评价失败，请稍后重试。";
+        observation.update({ level: "ERROR", statusMessage: message });
+        response
+          .status(
+            error instanceof TrainingEvaluationError
+              ? error.code === "invalid_input"
+                ? 422
+                : error.code === "invalid_output"
+                  ? 502
+                  : 503
+              : 503
+          )
+          .json({ message });
+        return;
+      }
       await chatRepository.saveEvaluation(evaluation);
       observation.update({
         output: {
           overallScore: evaluation.overallScore,
-          dimensionCount: evaluation.dimensions.length
+          dimensionCount: evaluation.dimensions.length,
+          evaluator: evaluation.evaluator
         }
       });
       recordTrainingEvaluationScores(observation, evaluation);
@@ -921,6 +1072,7 @@ app.delete("/api/knowledge/bases/:baseId/documents/:documentId", (request, respo
       request.params.baseId,
       request.params.documentId
     );
+    removeKnowledgeDocumentFromAgent(request.params.documentId);
     response.status(204).end();
   } catch (error) {
     const status = error instanceof KnowledgeError ? error.status : 400;
@@ -954,6 +1106,7 @@ app.post("/api/knowledge/bases/:id/documents", (request, response) => {
         request.file,
         parseKnowledgeDocumentMetadata(request.body)
       );
+      void syncKnowledgeDocumentToAgent(document.id);
       response.status(201).json({ document });
     } catch (knowledgeError) {
       const status =
@@ -969,11 +1122,29 @@ app.post("/api/knowledge/bases/:id/documents", (request, response) => {
 
 app.post("/api/knowledge/search", async (request, response) => {
   const query = typeof request.body?.query === "string" ? request.body.query : "";
-  const citations = await searchKnowledge({
-    query,
-    knowledgeBaseIds: parseStringArray(request.body?.knowledgeBaseIds),
-    topK: Number(request.body?.topK || 6)
-  });
+  const knowledgeBaseIds = parseStringArray(request.body?.knowledgeBaseIds);
+  const topK = Number(request.body?.topK || 6);
+  const allLocal =
+    knowledgeBaseIds.length > 0 && knowledgeBaseIds.every((id) => id.startsWith("kb_"));
+
+  if (getAgentRuntimeMode() === "python" && query.trim() && allLocal) {
+    try {
+      const result = await callAgentService<{ citations?: KnowledgeCitation[] }>("/rag/search", {
+        body: { query, baseIds: knowledgeBaseIds, topK },
+        timeoutMs: Number(process.env.AGENT_RAG_TIMEOUT_MS || 20000)
+      });
+      response.json({ citations: result.citations ?? [] });
+      return;
+    } catch (error) {
+      console.warn(
+        `[agent] RAG search failed, falling back to local BM25: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+  }
+
+  const citations = await searchKnowledge({ query, knowledgeBaseIds, topK });
   response.json({ citations });
 });
 
@@ -1018,7 +1189,7 @@ app.post("/api/speak-training/oralize-material", async (request, response) => {
     return;
   }
 
-  if (!isQwenConfigured()) {
+  if (!hasConfiguredChatProvider()) {
     response.status(503).json({ message: "口语表达生成功能暂不可用，请配置模型服务后重试。" });
     return;
   }
@@ -1395,7 +1566,7 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
 
     const storedMessages: StoredChatMessage[] = [
       ...messages.map((message) => ({
-        role: message.role,
+        role: message.role as "user" | "assistant",
         content: contentToStoredString(message.content)
       })),
       { role: "assistant", content: assistantContent }
@@ -1414,13 +1585,26 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
       artifacts: artifacts.map(toStoredArtifact),
       citations: citations.map(toStoredCitation)
     });
-    evaluation = createTrainingEvaluation({
-      conversationId,
-      trainingType,
-      messages: storedMessages,
-      citations: citations.map(toStoredCitation)
-    });
-    await chatRepository.saveEvaluation(evaluation);
+    try {
+      evaluation = await createTrainingEvaluation({
+        conversationId,
+        trainingType,
+        messages: storedMessages,
+        citations: citations.map(toStoredCitation)
+      });
+      await chatRepository.saveEvaluation(evaluation);
+      recordTrainingEvaluationScores(observation, evaluation);
+    } catch (evaluationError) {
+      const judgeMessage =
+        evaluationError instanceof TrainingEvaluationError
+          ? evaluationError.message
+          : "LLM 评委生成训练评价失败，本轮仅保存训练记录。";
+      console.warn(
+        "[evaluation] LLM 评委生成失败:",
+        evaluationError instanceof Error ? evaluationError.message : evaluationError
+      );
+      writeSse(response, "evaluation_error", { message: judgeMessage });
+    }
     observation.update({
       output: {
         conversationId,
@@ -1429,11 +1613,13 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
         artifactCount: artifacts.length,
         assistantCharacterCount: assistantContent.length,
         thinkingCharacterCount: thinkingContent.length,
-        overallScore: evaluation.overallScore
+        overallScore: evaluation?.overallScore,
+        evaluator: evaluation?.evaluator
       }
     });
-    recordTrainingEvaluationScores(observation, evaluation);
-    writeSse(response, "evaluation", evaluation);
+    if (evaluation) {
+      writeSse(response, "evaluation", evaluation);
+    }
     writeSse(response, "done", {
       conversationId,
       evaluation,
@@ -2025,6 +2211,19 @@ function buildClassroomConversationTitle(state: ClassroomState) {
   return title.length > 28 ? `${title.slice(0, 28)}...` : title;
 }
 
+function normalizeClassroomControlAction(value: unknown): ClassroomControlAction {
+  const actions: ClassroomControlAction[] = [
+    "pause",
+    "resume",
+    "steer",
+    "clear_steer"
+  ];
+  if (actions.includes(value as ClassroomControlAction)) {
+    return value as ClassroomControlAction;
+  }
+  throw new ClassroomServiceError(400, "不支持的课堂控制操作。");
+}
+
 function normalizeClassroomActionType(value: unknown): ClassroomActionType {
   const actionTypes: ClassroomActionType[] = [
     "call_on_student",
@@ -2375,7 +2574,7 @@ async function attachUploadedFilesToMessages(
   }
 
   return messages.map((message, index) =>
-    index === lastUserIndex ? { ...message, content: contentBlocks } : message
+    index === lastUserIndex ? ({ ...message, content: contentBlocks } as ChatMessage) : message
   );
 }
 
@@ -2575,13 +2774,13 @@ function attachKnowledgeContextToMessages(
           { type: "text" as const, text: message.content },
           contextBlock
         ]
-      };
+      } as ChatMessage;
     }
 
     return {
       ...message,
       content: [...message.content, contextBlock]
-    };
+    } as ChatMessage;
   });
 }
 
@@ -2880,6 +3079,27 @@ async function createLessonPlanDraftWithOptionalAi({
       }
     },
     async (observation) => {
+      if (isPythonAgentRuntime() && mode === "generate") {
+        try {
+          const { draft: pythonDraft, meta } = await runPythonLessonWorkflow(input);
+          observation.update({
+            output: {
+              source: "python-workflow",
+              title: pythonDraft.title,
+              sectionCount: pythonDraft.sections.length,
+              revisionCount: meta.revisionCount,
+              overallScore: meta.overallScore,
+              stoppedBy: meta.stoppedBy
+            }
+          });
+          return pythonDraft;
+        } catch (error) {
+          console.warn(
+            "[lesson-workflow] Python 备课工作流失败，回退 Node 教案链:",
+            error instanceof Error ? error.message : error
+          );
+        }
+      }
       if (isMiniMaxLessonPlanConfigured()) {
         try {
           const aiDraft = await withLessonPlanAiTimeout(
@@ -2971,6 +3191,27 @@ async function createStreamingLessonPlanDraftWithOptionalAi({
       }
     },
     async (observation) => {
+      if (isPythonAgentRuntime() && mode === "generate") {
+        try {
+          const { draft: pythonDraft, meta } = await runPythonLessonWorkflow(input);
+          observation.update({
+            output: {
+              source: "python-workflow",
+              title: pythonDraft.title,
+              sectionCount: pythonDraft.sections.length,
+              revisionCount: meta.revisionCount,
+              overallScore: meta.overallScore,
+              stoppedBy: meta.stoppedBy
+            }
+          });
+          return pythonDraft;
+        } catch (error) {
+          console.warn(
+            "[lesson-workflow] Python 备课工作流失败，回退 Node 教案链:",
+            error instanceof Error ? error.message : error
+          );
+        }
+      }
       if (isMiniMaxLessonPlanConfigured()) {
         try {
           const aiDraft = await generateStreamingMiniMaxLessonPlanDraft({
@@ -3390,6 +3631,7 @@ function writeSse(
     | "artifact"
     | "citation"
     | "evaluation"
+    | "evaluation_error"
     | "done"
     | "error",
   data: unknown

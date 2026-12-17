@@ -1,11 +1,58 @@
 import { randomUUID } from "node:crypto";
+import {
+  LlmJudgeError,
+  runLlmJudge,
+  type JudgeCriterion
+} from "./ai/judge.js";
+import { precheckTrainingMaterial } from "./ai/precheck.js";
 import type {
-  EvaluationDimension,
   StoredChatMessage,
   StoredCitation,
   TrainingEvaluation,
   TrainingType
 } from "./storage/chatRepository.js";
+
+export const TRAINING_EVALUATION_RUBRIC_VERSION = "llm-judge-rubric-v1";
+
+const EVALUATION_CRITERIA: JudgeCriterion[] = [
+  {
+    name: "教学目标",
+    description:
+      "目标是否清晰、可观察、可评价，并与课程标准/学科核心素养、教学活动、评价方式保持一致；只有口号式目标应给低分。"
+  },
+  {
+    name: "学情分析",
+    description:
+      "是否基于学生已有经验、认知困难与个体差异，给出可操作的针对性支持；泛泛而谈“因材施教”应给低分。"
+  },
+  {
+    name: "教学活动",
+    description:
+      "活动链条（导入、探究/练习、小结等）是否完整，任务、材料、时间与预期产出是否明确，活动是否服务于目标。"
+  },
+  {
+    name: "课堂互动",
+    description:
+      "是否预设提问、追问、学生可能回答及教师反馈路径，能否回应不同质量的回答与课堂突发情况。"
+  },
+  {
+    name: "反思改进",
+    description:
+      "是否基于具体证据（课堂事实、学生表现、资料引用）发现问题、分析原因，并形成下一轮可验证的改进行动。"
+  },
+  {
+    name: "师德育人",
+    description:
+      "是否在教学内容与课堂行为中自然融入价值引导、教师关怀、公平提问与以身示范，而不是口号化贴标签。"
+  }
+];
+
+const TRAINING_TYPE_FOCUS: Record<TrainingType, string> = {
+  教案诊断: "本次评分对象为教案设计，重点核查目标—活动—评价一致性、学情依据与师德育人融入。",
+  说课陪练: "本次评分对象为说课与答辩过程，重点核查说课结构完整性、理论依据、追问应答质量与反思改进。",
+  模拟课堂: "本次评分对象为模拟课堂教学实录，重点核查教师提问/追问/反馈质量、课堂事件处理、学生参与与课堂关怀。",
+  实习反思: "本次评分对象为实习反思文本，重点核查证据质量、问题与原因分析深度、理论连接与改进闭环。"
+};
 
 type EvaluationInput = {
   conversationId: string;
@@ -14,76 +61,96 @@ type EvaluationInput = {
   citations: StoredCitation[];
 };
 
-const dimensionRules: Array<{
-  name: string;
-  signals: string[];
-  strongComment: string;
-  weakComment: string;
-}> = [
-  {
-    name: "教学目标",
-    signals: ["教学目标", "核心素养", "知识与技能", "过程与方法", "情感态度", "达成", "目标"],
-    strongComment: "目标表达较清晰，能够支撑后续教学活动设计。",
-    weakComment: "目标还需要更具体，建议补充可观察、可评价的学习结果。"
-  },
-  {
-    name: "学情分析",
-    signals: ["学情", "学生", "已有经验", "认知", "困难", "差异", "基础"],
-    strongComment: "能关注学生基础和学习困难，具备学生中心意识。",
-    weakComment: "对学生起点和可能困难描述不足，后续设计容易泛化。"
-  },
-  {
-    name: "教学活动",
-    signals: ["导入", "活动", "探究", "讨论", "练习", "任务", "板书", "评价"],
-    strongComment: "活动链条较完整，能够形成课堂推进节奏。",
-    weakComment: "活动设计还偏笼统，应明确任务、材料、时间和产出。"
-  },
-  {
-    name: "课堂互动",
-    signals: ["提问", "追问", "互动", "回答", "小组", "反馈", "生成", "评委"],
-    strongComment: "具备互动意识，能通过追问推动学生表达和思考。",
-    weakComment: "互动预案不足，建议增加学生可能回答及教师追问路径。"
-  },
-  {
-    name: "反思改进",
-    signals: ["反思", "问题", "改进", "优化", "证据", "不足", "下一步", "复盘"],
-    strongComment: "能把问题转化为改进动作，形成持续迭代意识。",
-    weakComment: "反思还停留在感受层面，需要补充证据和下一次行动。"
-  },
-  {
-    name: "师德育人",
-    signals: ["师德", "育人", "价值", "情感", "责任", "教育家精神", "关怀", "公平"],
-    strongComment: "能够把学科教学与价值引导、教师示范自然结合。",
-    weakComment: "育人目标呈现不足，可补充价值引导和课堂关怀细节。"
-  }
-];
+export class TrainingEvaluationError extends Error {
+  readonly code: "invalid_input" | "unavailable" | "invalid_output";
 
-export function createTrainingEvaluation({
+  constructor(
+    message: string,
+    code: "invalid_input" | "unavailable" | "invalid_output"
+  ) {
+    super(message);
+    this.name = "TrainingEvaluationError";
+    this.code = code;
+  }
+}
+
+export async function createTrainingEvaluation({
   conversationId,
   trainingType,
   messages,
   citations
-}: EvaluationInput): TrainingEvaluation {
-  const text = messages.map((message) => message.content).join("\n");
-  const dimensions = dimensionRules.map((rule) => scoreDimension(rule, text, citations));
-  const overallScore = Math.round(
-    dimensions.reduce((total, dimension) => total + dimension.score, 0) /
-      dimensions.length
-  );
-  const weakDimensions = dimensions.filter((dimension) => dimension.score < 80);
-  const diagnosis = buildDiagnosis(trainingType, weakDimensions, citations);
+}: EvaluationInput): Promise<TrainingEvaluation> {
+  // 第一道门：规则硬校验。确定性、零成本，不通过就不调用 LLM 评委。
+  const precheck = precheckTrainingMaterial(messages);
+  if (!precheck.ok) {
+    throw new TrainingEvaluationError(precheck.reasons.join(" "), "invalid_input");
+  }
+
+  const transcript = buildTrainingTranscript(messages);
+  const citationContext = buildCitationContext(citations);
+
+  let judgeResponse;
+  try {
+    judgeResponse = await runLlmJudge({
+      task: "training.evaluation",
+      rubricVersion: TRAINING_EVALUATION_RUBRIC_VERSION,
+      systemSuffix: buildEvaluationSystemSuffix(trainingType),
+      criteria: EVALUATION_CRITERIA,
+      materialLabel: `${trainingType}训练记录（教师/学员输入与平台产出）`,
+      material: transcript,
+      context: citationContext,
+      extraRules: [
+        `训练类型：${trainingType}。${TRAINING_TYPE_FOCUS[trainingType]}`,
+        "评分只依据记录中出现的教学设计、对话、追问、课堂处理与反思证据；记录缺失的维度不得想象补全。",
+        "diagnosis 用 1–3 条概括本轮最突出的优点或问题，每条必须指向具体证据。",
+        "suggestions 给出 2–4 条可直接执行的下一步改进动作，避免“加强沟通”“提升素养”等空话。"
+      ],
+      maxTokens: 2048,
+      timeoutMs: numberFromEnv("LLM_JUDGE_TIMEOUT_MS", 60000)
+    });
+  } catch (error) {
+    if (error instanceof LlmJudgeError) {
+      throw new TrainingEvaluationError(
+        error.code === "invalid_output"
+          ? "LLM 评委返回结构不合法，本次未生成评分，请重试。"
+          : "LLM 评委暂不可用，请稍后重试。",
+        error.code
+      );
+    }
+    throw new TrainingEvaluationError("LLM 评委调用失败，请稍后重试。", "unavailable");
+  }
+
+  const { result, meta } = judgeResponse;
 
   return {
     id: `eval_${randomUUID()}`,
     conversationId,
     trainingType,
-    overallScore,
-    dimensions,
-    diagnosis,
-    suggestions: buildSuggestions(trainingType, weakDimensions, citations),
-    nextTask: buildNextTask(trainingType, weakDimensions),
+    overallScore: result.overallScore,
+    dimensions: result.dimensions.map((dimension) => ({
+      name: dimension.name,
+      score: dimension.score,
+      comment: dimension.comment,
+      evidence: dimension.evidence
+    })),
+    diagnosis: result.diagnosis,
+    suggestions: result.suggestions,
+    nextTask: result.nextTask,
     citations: citations.slice(0, 3),
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    evaluator: {
+      kind: "llm",
+      provider: meta.provider,
+      model: meta.model,
+      rubricVersion: meta.rubricVersion,
+      judgeAttempts: meta.judgeAttempts,
+      usage: meta.usage,
+      precheck: {
+        messageCount: precheck.stats.messageCount,
+        meaningfulCharacters: precheck.stats.meaningfulCharacters,
+        uniqueCharacterRatio: Number(precheck.stats.uniqueCharacterRatio.toFixed(3))
+      }
+    }
   };
 }
 
@@ -103,104 +170,50 @@ export function inferTrainingType(text: string): TrainingType {
   return "教案诊断";
 }
 
-function scoreDimension(
-  rule: (typeof dimensionRules)[number],
-  text: string,
-  citations: StoredCitation[]
-): EvaluationDimension {
-  const matchedSignals = rule.signals.filter((signal) => text.includes(signal));
-  const lengthBonus = Math.min(8, Math.floor(text.length / 900));
-  const citationBonus = citations.length > 0 ? 4 : 0;
-  const score = clampScore(66 + matchedSignals.length * 5 + lengthBonus + citationBonus);
-
-  return {
-    name: rule.name,
-    score,
-    comment: score >= 80 ? rule.strongComment : rule.weakComment
-  };
+function buildEvaluationSystemSuffix(trainingType: TrainingType) {
+  return [
+    `当前训练类型为「${trainingType}」。${TRAINING_TYPE_FOCUS[trainingType]}`,
+    "评分粒度：85 分以上只用于证据充分、结构完整且体现学生中心与反思深度的优秀表现；典型合格表现落在 70–82；明显缺项或空话较多落在 50–69。",
+    "不同维度之间应有区分度，不要给所有维度相同或接近的分数；必须指出记录中真实存在的具体证据或缺失。"
+  ].join("\n");
 }
 
-function buildDiagnosis(
-  trainingType: TrainingType,
-  weakDimensions: EvaluationDimension[],
-  citations: StoredCitation[]
-) {
-  const diagnosis = weakDimensions.length
-    ? weakDimensions.map(
-        (dimension) => `${dimension.name}仍是本轮${trainingType}的主要短板：${dimension.comment}`
-      )
-    : [`本轮${trainingType}已经形成较完整的设计、演练与反馈链条。`];
+function buildTrainingTranscript(messages: StoredChatMessage[]) {
+  const maxLength = 9000;
+  const labeled = messages
+    .map((message, index) => {
+      const speaker =
+        message.role === "user"
+          ? "教师/学员输入"
+          : message.role === "assistant"
+            ? "平台/助手产出"
+            : message.role;
+      return `【${speaker} · 第 ${index + 1} 条】\n${message.content.trim()}`;
+    })
+    .join("\n\n");
 
+  if (labeled.length <= maxLength) {
+    return labeled || "（本轮没有可评分的训练记录文本）";
+  }
+
+  return `（前文过长已截断，以下保留最近 ${maxLength} 字）\n${labeled.slice(-maxLength)}`;
+}
+
+function buildCitationContext(citations: StoredCitation[]) {
   if (citations.length === 0) {
-    diagnosis.push("本次训练没有引用知识库资料，比赛演示时建议选择课程标准或课例资料增强依据。");
-  } else {
-    diagnosis.push(`本次评价已结合 ${citations.length} 条知识库片段，具备资料依据。`);
+    return "本轮训练未引用知识库资料。";
   }
 
-  return diagnosis.slice(0, 4);
+  return citations
+    .slice(0, 4)
+    .map(
+      (citation, index) =>
+        `${index + 1}. 《${citation.documentName}》片段：${citation.snippet.slice(0, 320)}`
+    )
+    .join("\n");
 }
 
-function buildSuggestions(
-  trainingType: TrainingType,
-  weakDimensions: EvaluationDimension[],
-  citations: StoredCitation[]
-) {
-  const suggestions = weakDimensions.slice(0, 3).map((dimension) => {
-    if (dimension.name === "课堂互动") {
-      return "补充“学生可能回答—教师追问—评价反馈”三列表，让模拟课堂更像真实课堂。";
-    }
-
-    if (dimension.name === "反思改进") {
-      return "把反思改写成“现象证据、原因分析、下次行动”三段式，避免空泛总结。";
-    }
-
-    if (dimension.name === "学情分析") {
-      return "增加学生已有知识、常见误区和差异化支持，体现学生中心。";
-    }
-
-    if (dimension.name === "师德育人") {
-      return "在教学环节中嵌入价值引导、课堂关怀或教师示范语言。";
-    }
-
-    return `围绕「${dimension.name}」补充更具体的描述，并在下一轮训练中重点复核。`;
-  });
-
-  if (citations.length > 0) {
-    suggestions.push("保留知识库引用来源，并在修改稿中标注哪些建议来自课程标准或优秀课例。");
-  }
-
-  if (suggestions.length === 0) {
-    suggestions.push(`将本轮${trainingType}整理为可复用模板，并用另一节课进行迁移训练。`);
-  }
-
-  return suggestions.slice(0, 4);
-}
-
-function buildNextTask(
-  trainingType: TrainingType,
-  weakDimensions: EvaluationDimension[]
-) {
-  const weakest = weakDimensions[0]?.name;
-
-  if (weakest === "课堂互动") {
-    return "下一轮做 8 分钟模拟课堂追问训练，至少准备 3 种学生回答分支。";
-  }
-
-  if (weakest === "教学目标") {
-    return "下一轮先重写教学目标，再让平台检查目标、活动和评价是否一致。";
-  }
-
-  if (weakest === "反思改进") {
-    return "下一轮提交一篇实习反思，重点写清证据、原因和改进动作。";
-  }
-
-  if (trainingType === "说课陪练") {
-    return "继续进行一轮说课追问，重点回答教学目标、重难点和学情依据。";
-  }
-
-  return "基于本轮反馈修改一次作品，再发起复评，完成“反馈—修改—再实践”闭环。";
-}
-
-function clampScore(score: number) {
-  return Math.max(58, Math.min(96, score));
+function numberFromEnv(name: string, fallback: number) {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
 }

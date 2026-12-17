@@ -33,6 +33,26 @@ export type EvaluationDimension = {
   name: string;
   score: number;
   comment: string;
+  evidence?: string;
+};
+
+export type EvaluationEvaluator = {
+  kind: "llm";
+  provider: string;
+  model: string;
+  rubricVersion: string;
+  judgeAttempts: number;
+  precheck?: {
+    messageCount: number;
+    meaningfulCharacters: number;
+    uniqueCharacterRatio?: number;
+  };
+  usage?: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+    estimated: boolean;
+  };
 };
 
 export type TrainingEvaluation = {
@@ -46,6 +66,7 @@ export type TrainingEvaluation = {
   nextTask: string;
   citations: StoredCitation[];
   createdAt: string;
+  evaluator?: EvaluationEvaluator;
 };
 
 export type ConversationSaveInput = {
@@ -214,6 +235,7 @@ type EvaluationRow = {
   next_task: string;
   citations_json: string;
   created_at: string;
+  evaluator_json?: string | null;
 };
 
 export type ChatRepository = {
@@ -455,8 +477,9 @@ export class SQLiteChatRepository implements ChatRepository {
           `
           INSERT INTO training_evaluations
             (id, conversation_id, training_type, overall_score, dimensions_json,
-             diagnosis_json, suggestions_json, next_task, citations_json, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             diagnosis_json, suggestions_json, next_task, citations_json, created_at,
+             evaluator_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `
         )
         .run(
@@ -469,7 +492,8 @@ export class SQLiteChatRepository implements ChatRepository {
           JSON.stringify(evaluation.suggestions),
           evaluation.nextTask,
           JSON.stringify(evaluation.citations),
-          evaluation.createdAt
+          evaluation.createdAt,
+          evaluation.evaluator ? JSON.stringify(evaluation.evaluator) : null
         );
     });
 
@@ -673,6 +697,7 @@ export class SQLiteChatRepository implements ChatRepository {
         next_task TEXT NOT NULL,
         citations_json TEXT NOT NULL,
         created_at TEXT NOT NULL,
+        evaluator_json TEXT,
         FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
       );
 
@@ -689,6 +714,16 @@ export class SQLiteChatRepository implements ChatRepository {
         created_at TEXT NOT NULL
       );
     `);
+    this.ensureColumn("training_evaluations", "evaluator_json", "TEXT");
+  }
+
+  private ensureColumn(table: string, column: string, definition: string) {
+    const columns = this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{
+      name: string;
+    }>;
+    if (!columns.some((item) => item.name === column)) {
+      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
   }
 
   private buildAgentOperationStats(conversations: ConversationSummary[]) {
@@ -776,7 +811,15 @@ function rowToEvaluation(row: EvaluationRow): TrainingEvaluation {
     suggestions: parseJsonValue<string[]>(row.suggestions_json, []),
     nextTask: row.next_task,
     citations: parseJsonValue<StoredCitation[]>(row.citations_json, []),
-    createdAt: row.created_at
+    createdAt: row.created_at,
+    ...(row.evaluator_json
+      ? {
+          evaluator: parseJsonValue<EvaluationEvaluator | undefined>(
+            row.evaluator_json,
+            undefined
+          )
+        }
+      : {})
   };
 }
 

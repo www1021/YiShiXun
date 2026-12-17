@@ -1,0 +1,92 @@
+# 评委评测：直接调用 createTrainingEvaluation（规则预检 → 模型网关 → LLM 评委 → JSON 结构校验）
+#
+# 运行前配置任一模型服务商（QWEN_API_KEY 等），然后：
+#   npm run eval:judge
+# 查看结果：
+#   npm run eval:view
+#
+# 说明：
+# - 第 1 条用例在规则预检就被拦下，不消耗模型 token；
+# - 其余用例会产生真实模型调用，建议控制在小数据集（3–10 条）；
+# - 所有断言先用确定性 javascript 断言；如需语义评审，可在单个 test 下追加：
+#     - type: llm-rubric
+#       value: "每个维度的 evidence 必须能在待评材料原文中找到对应片段"
+
+prompts:
+  - "{{trainingType}}"
+
+providers:
+  - id: file://./providers/yishixunProvider.mjs
+    label: 生产链路（预检 + 网关 + LLM 评委）
+    config:
+      mode: judge
+
+defaultTest:
+  options:
+    provider: file://./providers/yishixunProvider.mjs
+
+tests:
+  - description: "规则预检：过短材料应被 invalid_input 拦截且不调用模型"
+    vars:
+      trainingType: 教案诊断
+      material: "太短"
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === false"
+      - type: javascript
+        value: "JSON.parse(output).code === 'invalid_input'"
+      - type: javascript
+        value: "/内容过短/.test(JSON.parse(output).message)"
+
+  - description: "教案诊断：优秀教案应返回六维结构化结果 + 原文 evidence"
+    vars:
+      trainingType: 教案诊断
+      material: |
+        课题：三年级数学《分数的意义》。
+        学情分析：学生已经认识平均分，但前测显示容易把“分成几份”和“每份是多少”混淆，约有三分之一的学生说不出单位“1”。
+        教学目标：1. 结合分糖情境说出分数的意义，能用分数表示图中阴影部分；2. 通过折纸、涂色操作经历分数意义的建构过程；3. 感受分数与生活的联系。
+        教学活动：导入用 4 块糖平均分给 2 人，引出二分之一；探究环节组织学生用长方形纸折一折、涂一涂，同桌互说分子分母的含义；练习分层次设计判断、填空与表达题。
+        课堂互动：预设学生回答“分母是分成的份数”时追问为什么；针对“把非平均分当成平均分”的典型错误，请学生比较两种分法并说明理由；对正确回答给予具体反馈而不是只说“很好”。
+        反思改进：课后统计学生练习题错误率，若单位“1”错误仍超过三成，下一课时补充“不同整体中的二分之一”对比练习。
+        师德育人：小组合作中提醒学生倾听不同意见、公平分工，尊重每一位同学的表达。
+    assert:
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            return d.ok === true;
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            const names = ["教学目标", "学情分析", "教学活动", "课堂互动", "反思改进", "师德育人"];
+            return Array.isArray(d.dimensions) && d.dimensions.length === 6 && names.every((n, i) => d.dimensions[i].name === n);
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            return d.dimensions.every((x) => Number.isInteger(x.score) && x.score >= 0 && x.score <= 100 && typeof x.evidence === "string" && x.evidence.trim().length >= 4 && typeof x.comment === "string" && x.comment.trim().length >= 4);
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            const avg = Math.round(d.dimensions.reduce((sum, x) => sum + x.score, 0) / d.dimensions.length);
+            return d.overallScore === avg && d.diagnosis.length >= 1 && d.suggestions.length >= 1 && typeof d.nextTask === "string" && d.nextTask.trim().length > 0;
+      - type: javascript
+        value: "JSON.parse(output).overallScore >= 60 && JSON.parse(output).overallScore <= 95"
+
+  - description: "说课陪练：说课稿应能给出各维度分差与可执行建议"
+    vars:
+      trainingType: 说课陪练
+      material: |
+        说课稿《分数的意义》：一说教材，本节课是苏教版五年级下册内容，是分数学习的起点；二说学情，学生已经掌握平均分，但对单位“1”的理解比较模糊；三说目标，学生能结合具体情境理解分数的意义并会表示简单分数；四说教法学法，采用情境教学法和动手操作法，引导学生折纸、涂色、交流；五说教学过程，分为创设情境导入、动手操作探究、分层练习巩固、课堂小结四个环节，每个环节预设了提问与学生可能回答；六说板书设计，用图形和文字对照呈现分子、分母、分数线及分数的意义；七说反思，若学生对单位“1”理解不足，下一节课补充对比练习。
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === true"
+      - type: javascript
+        value: "JSON.parse(output).dimensions.length === 6"
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            const scores = d.dimensions.map((x) => x.score);
+            return Math.max(...scores) - Math.min(...scores) >= 5;
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            return d.evaluator && d.evaluator.provider && d.evaluator.model && d.evaluator.rubricVersion === "llm-judge-rubric-v1";

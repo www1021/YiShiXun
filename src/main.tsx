@@ -70,6 +70,7 @@ type ChatMessage = {
   knowledgeBaseIds?: string[];
   knowledgeQueryMode?: "search" | "overview";
   evaluation?: TrainingEvaluation;
+  evaluationError?: string;
   lessonPlanState?: LessonPlanState;
   internshipReflectionState?: InternshipReflectionState;
   insightMode?: InsightMode;
@@ -186,6 +187,7 @@ type EvaluationDimension = {
   name: string;
   score: number;
   comment: string;
+  evidence?: string;
 };
 
 type TrainingEvaluation = {
@@ -199,6 +201,18 @@ type TrainingEvaluation = {
   nextTask: string;
   citations: KnowledgeCitation[];
   createdAt: string;
+  evaluator?: {
+    kind: "llm";
+    provider: string;
+    model: string;
+    rubricVersion: string;
+    judgeAttempts?: number;
+    precheck?: {
+      messageCount: number;
+      meaningfulCharacters: number;
+      uniqueCharacterRatio?: number;
+    };
+  };
 };
 
 type SpeakStageId =
@@ -3023,7 +3037,10 @@ function InsightPanel({
                     </pre>
                   </section>
 
-                  <EvaluationPanel evaluation={message?.evaluation} />
+                  <EvaluationPanel
+                    evaluation={message?.evaluation}
+                    evaluationError={message?.evaluationError}
+                  />
                 </>
               ) : null}
 
@@ -6293,7 +6310,13 @@ function base64ToBlob(base64: string, contentType: string) {
   return new Blob([bytes], { type: contentType });
 }
 
-function EvaluationPanel({ evaluation }: { evaluation?: TrainingEvaluation }) {
+function EvaluationPanel({
+  evaluation,
+  evaluationError
+}: {
+  evaluation?: TrainingEvaluation;
+  evaluationError?: string;
+}) {
   return (
     <section className="evaluation-card" aria-label="训练评价">
       <header className="section-heading">
@@ -6308,12 +6331,17 @@ function EvaluationPanel({ evaluation }: { evaluation?: TrainingEvaluation }) {
           </div>
           <div className="evaluation-dimensions">
             {evaluation.dimensions.map((dimension) => (
-              <div className="dimension-row" key={dimension.name}>
-                <span>{dimension.name}</span>
-                <div className="dimension-track">
-                  <i style={{ width: `${dimension.score}%` }} />
+              <div className="dimension-item" key={dimension.name}>
+                <div className="dimension-row">
+                  <span>{dimension.name}</span>
+                  <div className="dimension-track">
+                    <i style={{ width: `${dimension.score}%` }} />
+                  </div>
+                  <strong>{dimension.score}</strong>
                 </div>
-                <strong>{dimension.score}</strong>
+                {dimension.evidence ? (
+                  <p className="dimension-evidence">依据：{dimension.evidence}</p>
+                ) : null}
               </div>
             ))}
           </div>
@@ -6322,8 +6350,19 @@ function EvaluationPanel({ evaluation }: { evaluation?: TrainingEvaluation }) {
               <p key={item}>{item}</p>
             ))}
             <strong>下一步：{evaluation.nextTask}</strong>
+            {evaluation.evaluator ? (
+              <p className="evaluation-evaluator">
+                LLM 评委 · {evaluation.evaluator.provider} / {evaluation.evaluator.model} ·{" "}
+                {evaluation.evaluator.rubricVersion}
+                {evaluation.evaluator.precheck
+                  ? ` · 规则预检通过（有效字符 ${evaluation.evaluator.precheck.meaningfulCharacters}）`
+                  : ""}
+              </p>
+            ) : null}
           </div>
         </>
+      ) : evaluationError ? (
+        <p className="evaluation-empty evaluation-error">{evaluationError}</p>
       ) : (
         <p className="evaluation-empty">训练完成后会自动生成结构化评价。</p>
       )}
@@ -6355,7 +6394,10 @@ function CollapsibleText({ text }: { text: string }) {
 function ClassroomRecordCard({ message }: { message: ChatMessage }) {
   return (
     <div className="classroom-record-card">
-      <EvaluationPanel evaluation={message.evaluation} />
+      <EvaluationPanel
+        evaluation={message.evaluation}
+        evaluationError={message.evaluationError}
+      />
       <CollapsibleText text={message.content || ""} />
     </div>
   );
@@ -6766,6 +6808,7 @@ async function readChatStream(
     onArtifact: (artifact: ChatArtifact) => void;
     onCitation: (citation: KnowledgeCitation) => void;
     onEvaluation: (evaluation: TrainingEvaluation) => void;
+    onEvaluationError?: (message: string) => void;
     onDone: (payload: StreamDonePayload) => void;
     onError: (message: string) => void;
   }
@@ -6828,6 +6871,7 @@ function handleChatStreamEvent(
     onArtifact: (artifact: ChatArtifact) => void;
     onCitation: (citation: KnowledgeCitation) => void;
     onEvaluation: (evaluation: TrainingEvaluation) => void;
+    onEvaluationError?: (message: string) => void;
     onDone: (payload: StreamDonePayload) => void;
     onError: (message: string) => void;
   }
@@ -6943,6 +6987,15 @@ function handleChatStreamEvent(
 
   if (streamEvent.event === "evaluation" && isTrainingEvaluation(payload)) {
     handlers.onEvaluation(payload);
+  }
+
+  if (streamEvent.event === "evaluation_error") {
+    const evaluationErrorPayload = payload as { message?: string };
+    handlers.onEvaluationError?.(
+      typeof evaluationErrorPayload.message === "string"
+        ? evaluationErrorPayload.message
+        : "训练评价生成失败，请稍后重试。"
+    );
   }
 
   if (streamEvent.event === "done") {
@@ -9098,6 +9151,12 @@ function App() {
             evaluation
           }));
         },
+        onEvaluationError(evaluationError) {
+          updateLessonPlanMessage(messageId, (message) => ({
+            ...message,
+            evaluationError
+          }));
+        },
         onDone(payload) {
           if (!payload.draft || !payload.diagnostic || !payload.evaluation) {
             return;
@@ -9679,6 +9738,12 @@ function App() {
           updateReflectionMessage(messageId, (message) => ({
             ...message,
             evaluation
+          }));
+        },
+        onEvaluationError(evaluationError) {
+          updateReflectionMessage(messageId, (message) => ({
+            ...message,
+            evaluationError
           }));
         },
         onDone(payload) {
@@ -10506,6 +10571,13 @@ function App() {
           setMessages((current) =>
             current.map((message) =>
               message.id === assistantId ? { ...message, evaluation } : message
+            )
+          );
+        },
+        onEvaluationError(evaluationError) {
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === assistantId ? { ...message, evaluationError } : message
             )
           );
         },

@@ -1,0 +1,41 @@
+[project]
+name = "yishixun-agent"
+version = "0.1.0"
+description = "YiShiXun Agent Runtime: FastAPI + LangGraph + RAG for teacher training"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.1",
+    "httpx>=0.29.0",
+    "jieba>=0.42.1",
+    "langgraph>=1.3.4",
+    "langgraph-checkpoint-sqlite>=3.2.0",
+    "mcp>=2.3.0",
+    "pydantic-settings>=2.16.4",
+    "qdrant-client>=1.20.1",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--basetemp=.pytest-tmp"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.7",
+]

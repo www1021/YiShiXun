@@ -5,7 +5,8 @@ import {
   type LessonPlanSection,
   renderLessonPlanText
 } from "./lessonPlanService.js";
-import { observeGeneration, summarizeText } from "./observability.js";
+import { chatCompletion } from "./ai/gateway.js";
+import { LlmGatewayError } from "./ai/errors.js";
 import {
   completeQwenChat,
   isQwenConfigured,
@@ -251,213 +252,63 @@ async function requestMiniMaxOpenAiCompatible(prompt: {
   system: string;
   user: string;
 }) {
-  const apiKey = process.env.MINIMAX_API_KEY;
-
-  if (!apiKey) {
+  if (!process.env.MINIMAX_API_KEY) {
     return "";
   }
 
-  const baseUrl = trimTrailingSlash(
-    process.env.MINIMAX_BASE_URL || DEFAULT_MINIMAX_BASE_URL
-  );
-  const model = process.env.MINIMAX_MODEL || DEFAULT_MINIMAX_MODEL;
-
-  return observeGeneration(
-    "minimax.lesson_plan.generate",
-    {
-      input: {
-        system: summarizeText(prompt.system, 900),
-        user: summarizeText(prompt.user, 1400)
-      },
-      model,
-      modelParameters: {
-        temperature: 0.35,
-        maxCompletionTokens: 4200
-      },
-      metadata: {
-        provider: "minimax",
-        baseUrl,
-        thinking: "adaptive",
-        reasoningSplit: true
-      }
-    },
-    async (generation) => {
-      try {
-        const response = await fetch(`${baseUrl}/v1/chat/completions`, {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${apiKey}`,
-            "content-type": "application/json"
-          },
-          body: JSON.stringify({
-            model,
-            messages: [
-              {
-                role: "system",
-                content: prompt.system
-              },
-              {
-                role: "user",
-                content: prompt.user
-              }
-            ],
-            temperature: 0.35,
-            max_completion_tokens: 4200,
-            thinking: { type: "adaptive" },
-            reasoning_split: true
-          })
-        });
-
-        if (!response.ok) {
-          const details = await response.text().catch(() => "");
-          throw new MiniMaxLessonPlanError(
-            details || `MiniMax request failed with status ${response.status}`,
-            response.status
-          );
+  try {
+    const result = await chatCompletion({
+      provider: "minimax",
+      fallbacks: [],
+      task: "lesson_plan.minimax",
+      system: prompt.system,
+      messages: [
+        {
+          role: "user",
+          content: prompt.user
         }
-
-        const payload = (await response.json()) as MiniMaxChatCompletionResponse;
-        const content = payload.choices?.[0]?.message?.content?.trim();
-        const statusCode = payload.base_resp?.status_code ?? 0;
-
-        if (payload.error?.message) {
-          throw new MiniMaxLessonPlanError(payload.error.message);
-        }
-
-        if (statusCode !== 0) {
-          throw new MiniMaxLessonPlanError(
-            payload.base_resp?.status_msg || "MiniMax returned a non-zero status"
-          );
-        }
-
-        if (!content) {
-          throw new MiniMaxLessonPlanError("MiniMax did not return lesson plan content");
-        }
-
-        generation.update({
-          output: {
-            content: summarizeText(content),
-            characterCount: content.length,
-            statusCode
-          }
-        });
-
-        return content;
-      } catch (error) {
-        generation.update({
-          level: "ERROR",
-          statusMessage:
-            error instanceof Error ? error.message : "MiniMax request failed",
-          output: {
-            error: error instanceof Error ? error.message : String(error),
-            status:
-              error instanceof MiniMaxLessonPlanError ? error.status : undefined
-          }
-        });
-        throw error;
-      }
-    }
-  );
+      ],
+      temperature: 0.35,
+      maxTokens: 4200
+    });
+    return result.text.trim();
+  } catch (error) {
+    throw new MiniMaxLessonPlanError(
+      error instanceof Error ? error.message : "MiniMax request failed",
+      error instanceof LlmGatewayError ? error.status : undefined
+    );
+  }
 }
 
 async function requestMimoAnthropicLessonPlan(prompt: {
   system: string;
   user: string;
 }) {
-  const apiKey = process.env.MIMO_ANTHROPIC_API_KEY;
-
-  if (!apiKey) {
+  if (!process.env.MIMO_ANTHROPIC_API_KEY) {
     return "";
   }
 
-  const baseUrl = trimTrailingSlash(
-    process.env.MIMO_ANTHROPIC_BASE_URL || DEFAULT_MIMO_ANTHROPIC_BASE_URL
-  );
-  const model = process.env.MIMO_MODEL || DEFAULT_MIMO_MODEL;
-
-  return observeGeneration(
-    "mimo.lesson_plan.generate",
-    {
-      input: {
-        system: summarizeText(prompt.system, 900),
-        user: summarizeText(prompt.user, 1400)
-      },
-      model,
-      modelParameters: {
-        maxTokens: 4096
-      },
-      metadata: {
-        provider: "mimo-anthropic",
-        baseUrl,
-        stream: false
-      }
-    },
-    async (generation) => {
-      try {
-        const response = await fetch(`${baseUrl}/v1/messages`, {
-          method: "POST",
-          headers: {
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json",
-            "x-api-key": apiKey
-          },
-          body: JSON.stringify({
-            model,
-            max_tokens: 4096,
-            stream: false,
-            system: prompt.system,
-            messages: [
-              {
-                role: "user",
-                content: prompt.user
-              }
-            ]
-          })
-        });
-
-        if (!response.ok) {
-          const details = await response.text().catch(() => "");
-          throw new MiniMaxLessonPlanError(
-            details || `MIMO Anthropic request failed with status ${response.status}`,
-            response.status
-          );
+  try {
+    const result = await chatCompletion({
+      provider: "mimo",
+      fallbacks: [],
+      task: "lesson_plan.mimo",
+      system: prompt.system,
+      messages: [
+        {
+          role: "user",
+          content: prompt.user
         }
-
-        const payload = (await response.json()) as MimoAnthropicMessageResponse;
-
-        if (payload.error?.message) {
-          throw new MiniMaxLessonPlanError(payload.error.message);
-        }
-
-        const content = (payload.content || [])
-          .filter((block) => block.type === "text" && block.text)
-          .map((block) => block.text)
-          .join("\n")
-          .trim();
-
-        generation.update({
-          output: {
-            content: summarizeText(content),
-            characterCount: content.length
-          }
-        });
-
-        return content;
-      } catch (error) {
-        generation.update({
-          level: "ERROR",
-          statusMessage:
-            error instanceof Error ? error.message : "MIMO lesson plan failed",
-          output: {
-            error: error instanceof Error ? error.message : String(error),
-            status:
-              error instanceof MiniMaxLessonPlanError ? error.status : undefined
-          }
-        });
-        throw error;
-      }
-    }
-  );
+      ],
+      maxTokens: 4096
+    });
+    return result.text.trim();
+  } catch (error) {
+    throw new MiniMaxLessonPlanError(
+      error instanceof Error ? error.message : "MIMO lesson plan failed",
+      error instanceof LlmGatewayError ? error.status : undefined
+    );
+  }
 }
 
 function buildLessonPlanSystemPrompt() {

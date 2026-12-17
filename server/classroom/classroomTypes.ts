@@ -72,6 +72,20 @@ export type ClassroomEventType =
 
 export type EventSeverity = "low" | "medium" | "high";
 
+export type StudentInterruptPolicy =
+  | "only_when_called"
+  | "when_question_matches"
+  | "rarely"
+  | "often";
+
+/** 学生行为蓝图：让虚拟学生的回应由「目标—触发条件—表达风格—发言策略」驱动，而不是一次性 prompt。 */
+export type StudentBehaviorBlueprint = {
+  goal: string;
+  triggers: string[];
+  responseStyle: string;
+  interruptPolicy: StudentInterruptPolicy;
+};
+
 export type StudentAgent = {
   id: string;
   name: string;
@@ -86,6 +100,29 @@ export type StudentAgent = {
   recentMemory: string[];
   currentStatus: StudentStatus;
   lastReaction: string;
+  behaviorBlueprint?: StudentBehaviorBlueprint;
+};
+
+export type ClassroomControlMode = "running" | "paused";
+
+export type ClassroomSteerDirective = {
+  id: string;
+  instruction: string;
+  createdAt: number;
+};
+
+export type ClassroomControlState = {
+  mode: ClassroomControlMode;
+  directives: ClassroomSteerDirective[];
+  pausedAt?: number;
+};
+
+export type ClassroomControlAction = "pause" | "resume" | "steer" | "clear_steer";
+
+export type ClassroomControlRequest = {
+  sessionId: string;
+  action: ClassroomControlAction;
+  instruction?: string;
 };
 
 export type ClassroomMetrics = {
@@ -143,6 +180,7 @@ export type ClassroomState = ClassroomConfig & {
   studentMemoryTimeline: StudentMemoryTimelineItem[];
   events: ClassroomEvent[];
   agentRunStats: AgentRunStats;
+  control?: ClassroomControlState;
   turnCount: number;
   createdAt: number;
   updatedAt: number;
@@ -296,5 +334,9 @@ export type ClassroomSpeakResponse = {
   observerTips: string[];
   updatedMetrics: ClassroomMetrics;
   events: ClassroomEvent[];
+  classroomState: ClassroomState;
+};
+
+export type ClassroomControlResponse = {
   classroomState: ClassroomState;
 };

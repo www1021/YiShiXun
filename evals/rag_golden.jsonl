@@ -1,0 +1,24 @@
+{"id": "q01", "query": "易师训支持哪些核心功能模块", "expected_doc_ids": ["sec:README:02"]}
+{"id": "q02", "query": "平台里模型网关支持哪两套协议，失败重试是怎么设计的", "expected_doc_ids": ["sec:README:04"]}
+{"id": "q03", "query": "本地开发怎么启动项目，前后端端口分别是多少", "expected_doc_ids": ["sec:README:05"]}
+{"id": "q04", "query": "虚拟课堂是怎么编排多个 Agent 协作的", "expected_doc_ids": ["sec:design:08"]}
+{"id": "q05", "query": "易师训 RAG 设计的流程有哪些步骤，引用有什么要求", "expected_doc_ids": ["sec:design:09"]}
+{"id": "q06", "query": "系统支持导出哪些格式，导出后的文件怎么下载", "expected_doc_ids": ["sec:design:10"]}
+{"id": "q07", "query": "模型服务挂了或者知识库不可用的时候系统怎么降级", "expected_doc_ids": ["sec:design:13"]}
+{"id": "q08", "query": "项目里怎么记录训练评测和课堂指标用于可观测与调试", "expected_doc_ids": ["sec:design:12"]}
+{"id": "q09", "query": "安全设计对密钥、学生隐私和演示数据有什么要求", "expected_doc_ids": ["sec:design:16"]}
+{"id": "q10", "query": "易师训的产品定位是什么，它跟普通教案生成工具有什么不同", "expected_doc_ids": ["sec:requirements:04"]}
+{"id": "q11", "query": "师范生和指导教师在使用时分别有什么目标与痛点", "expected_doc_ids": ["sec:requirements:05"]}
+{"id": "q12", "query": "核心业务闭环的整体步骤是怎样的", "expected_doc_ids": ["sec:requirements:08"]}
+{"id": "q13", "query": "非功能需求里对可解释性有哪些具体要求", "expected_doc_ids": ["sec:requirements:10"]}
+{"id": "q14", "query": "国赛功能冻结时要求至少准备多少组测试样例，各模块怎么分配", "expected_doc_ids": ["sec:requirements:11"]}
+{"id": "q15", "query": "为什么后端不整体迁移到 Python，而是保留 Node 再加一个 Python 服务", "expected_doc_ids": ["sec:agent-upgrade-plan:02"]}
+{"id": "q16", "query": "为什么选 LangGraph 而不是 AutoGen", "expected_doc_ids": ["sec:agent-upgrade-plan:04"]}
+{"id": "q17", "query": "promptfoo 评测怎么运行，有哪些 npm 脚本", "expected_doc_ids": ["sec:evals-README:01"]}
+{"id": "q18", "query": "后端结构里列出了哪些核心服务文件，各自负责什么", "expected_doc_ids": ["sec:design:05"]}
+{"id": "u01", "query": "番茄炒蛋需要放多少糖", "unanswerable": true}
+{"id": "u02", "query": "2025 年新能源汽车销量排名前三的品牌", "unanswerable": true}
+{"id": "u03", "query": "超导量子比特的退相干时间一般是多少", "unanswerable": true}
+{"id": "u04", "query": "足球世界杯决赛的点球大战规则是什么", "unanswerable": true}
+{"id": "u05", "query": "明天深圳的天气和降雨概率", "unanswerable": true}
+{"id": "u06", "query": "如何训练一只金毛犬定点排便", "unanswerable": true}

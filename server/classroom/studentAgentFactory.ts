@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type {
   ClassroomConfig,
   StudentAgent,
+  StudentBehaviorBlueprint,
   StudentLevel,
   StudentStatus,
   StudentType
@@ -17,7 +18,48 @@ type StudentTemplate = {
   participationWillingness: number;
   misconception: string;
   emotionState: string;
+  blueprint: StudentBehaviorBlueprint;
 };
+
+const BLUEPRINTS: Record<StudentType, StudentBehaviorBlueprint> = {
+  top_student: {
+    goal: "展示自己真正理解了知识点，并试探教师是否讲透",
+    triggers: ["开放提问", "被点名", "教师讲解出现跳跃或省略关键步骤"],
+    responseStyle: "先给结论再补理由，语速快，偶尔追问拓展问题",
+    interruptPolicy: "when_question_matches"
+  },
+  weak_student: {
+    goal: "努力跟上课堂，但尽量不暴露自己没听懂",
+    triggers: ["被点名", "教师给出具体例子或步骤", "同桌讨论"],
+    responseStyle: "句子短、带犹豫，常说“我不太确定”，需要追问才说完整",
+    interruptPolicy: "only_when_called"
+  },
+  silent_student: {
+    goal: "避免答错出丑，先观察别人怎么回答",
+    triggers: ["被直接点名", "问题足够具体且只有一步", "教师明确鼓励"],
+    responseStyle: "声音低、很简短，先看同学反应再决定说不说",
+    interruptPolicy: "rarely"
+  },
+  naughty_student: {
+    goal: "获得同学和教师关注，让课堂别太无聊",
+    triggers: ["教师长时间单向讲解", "课堂气氛沉闷", "小组活动或需要动手的环节"],
+    responseStyle: "语气跳脱，容易插话并把话题扯到课外，被提醒后会收敛一两轮",
+    interruptPolicy: "often"
+  },
+  misunderstanding_student: {
+    goal: "确认自己对这个概念的理解到底对不对",
+    triggers: ["概念辨析", "教师追问理由", "同伴给出与自己不同的答案"],
+    responseStyle: "很肯定地说出典型错误答案，被追问时才暴露矛盾",
+    interruptPolicy: "when_question_matches"
+  }
+};
+
+export function defaultBehaviorBlueprint(type: StudentType): StudentBehaviorBlueprint {
+  return {
+    ...BLUEPRINTS[type],
+    triggers: [...BLUEPRINTS[type].triggers]
+  };
+}
 
 const names = [
   "林一诺",
@@ -37,6 +79,7 @@ const names = [
 const templates: StudentTemplate[] = [
   {
     type: "top_student",
+    blueprint: { ...BLUEPRINTS.top_student, triggers: [...BLUEPRINTS.top_student.triggers] },
     level: "high",
     status: "focused",
     personality: "思维敏捷，喜欢把问题追问到底",
@@ -48,6 +91,7 @@ const templates: StudentTemplate[] = [
   },
   {
     type: "weak_student",
+    blueprint: { ...BLUEPRINTS.weak_student, triggers: [...BLUEPRINTS.weak_student.triggers] },
     level: "low",
     status: "confused",
     personality: "认真但基础薄弱，遇到抽象概念容易卡住",
@@ -59,6 +103,7 @@ const templates: StudentTemplate[] = [
   },
   {
     type: "silent_student",
+    blueprint: { ...BLUEPRINTS.silent_student, triggers: [...BLUEPRINTS.silent_student.triggers] },
     level: "middle",
     status: "silent",
     personality: "内向谨慎，不确定时通常保持沉默",
@@ -70,6 +115,7 @@ const templates: StudentTemplate[] = [
   },
   {
     type: "naughty_student",
+    blueprint: { ...BLUEPRINTS.naughty_student, triggers: [...BLUEPRINTS.naughty_student.triggers] },
     level: "middle",
     status: "distracted",
     personality: "反应快但注意力不稳定，喜欢插话",
@@ -81,6 +127,7 @@ const templates: StudentTemplate[] = [
   },
   {
     type: "misunderstanding_student",
+    blueprint: { ...BLUEPRINTS.misunderstanding_student, triggers: [...BLUEPRINTS.misunderstanding_student.triggers] },
     level: "middle",
     status: "focused",
     personality: "愿意表达，但常把关键概念理解反",
@@ -119,7 +166,11 @@ export function generateVirtualStudents(config: ClassroomConfig): StudentAgent[]
       emotionState: template.emotionState,
       recentMemory: ["等待教师首次互动"],
       currentStatus: template.status,
-      lastReaction: "等待课堂开始"
+      lastReaction: "等待课堂开始",
+      behaviorBlueprint: {
+        ...template.blueprint,
+        triggers: [...template.blueprint.triggers]
+      }
     };
   });
 }

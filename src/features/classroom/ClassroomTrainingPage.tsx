@@ -11,9 +11,11 @@ import {
   getClassroom,
   requestClassroomReport,
   restoreClassroom,
+  sendClassroomControl,
   sendTeacherSpeech
 } from "./api";
 import { ClassroomConfigPanel } from "./components/ClassroomConfigPanel";
+import { ClassroomControlPanel } from "./components/ClassroomControlPanel";
 import { ClassroomMetricsPanel } from "./components/ClassroomMetricsPanel";
 import { ClassroomOperationPanel } from "./components/ClassroomOperationPanel";
 import { ClassroomReportPanel } from "./components/ClassroomReportPanel";
@@ -25,6 +27,7 @@ import type {
   ClassroomArtifact,
   ClassroomCitation,
   ClassroomConfig,
+  ClassroomControlAction,
   ClassroomReport,
   ClassroomState
 } from "./types";
@@ -171,6 +174,44 @@ export function ClassroomTrainingPage({
         error instanceof Error ? error.message : "教师发言处理失败。",
         "error"
       );
+    } finally {
+      setIsWorking(false);
+    }
+  }
+
+  async function handleControl(
+    action: ClassroomControlAction,
+    instruction?: string
+  ): Promise<boolean> {
+    if (!classroom) {
+      return false;
+    }
+
+    setIsWorking(true);
+
+    try {
+      const payload = await sendClassroomControl({
+        sessionId: classroom.sessionId,
+        action,
+        instruction
+      });
+      setClassroom(payload.classroomState);
+      if (action === "pause") {
+        setStatusMessage("课堂已暂停，当前不会触发学生 Agent 反应；点击继续课堂后可恢复试讲。", "info");
+      } else if (action === "resume") {
+        setStatusMessage("课堂已继续，可发送教师发言。", "success");
+      } else if (action === "steer") {
+        setStatusMessage(`调控指令已生效（下一轮教师发言起约束调度智能体与学生 Agent）：${instruction}`, "success");
+      } else {
+        setStatusMessage("已清除全部调控指令。", "success");
+      }
+      return true;
+    } catch (error) {
+      setStatusMessage(
+        error instanceof Error ? error.message : "课堂调控操作失败。",
+        "error"
+      );
+      return false;
     } finally {
       setIsWorking(false);
     }
@@ -446,19 +487,25 @@ export function ClassroomTrainingPage({
         />
       </div>
 
+      <ClassroomControlPanel
+        control={classroom?.control}
+        disabled={!classroom || isWorking}
+        onControl={handleControl}
+      />
+
       <ClassroomOperationPanel
         students={classroom?.students || []}
         events={classroom?.events || []}
         turnCount={classroom?.turnCount || 0}
         selectedStudentId={selectedStudentId}
-        disabled={!classroom || isWorking}
+        disabled={!classroom || isWorking || classroom?.control?.mode === "paused"}
         onSelectStudent={setSelectedStudentId}
         onAction={(actionType) => handleDraftAction(actionType)}
       />
 
       <TeacherInputBar
         value={teacherText}
-        disabled={!classroom}
+        disabled={!classroom || classroom.control?.mode === "paused"}
         isSubmitting={isWorking}
         onChange={setTeacherText}
         onSend={() => void handleSend()}

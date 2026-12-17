@@ -1,0 +1,180 @@
+# YiShiXun Agent 架构说明
+
+> 业务与模型能力解耦：Node Express 仍是业务 BFF 与状态 owner；Python Agent Service 承载 LangGraph 编排、RAG、记忆与工作流。
+> 所有能力通过 `AGENT_RUNTIME=node|python` 开关切换，默认 `node`（旧实现），随时可回退。
+
+## 1. 总体架构
+
+```mermaid
+flowchart LR
+  FE["React 前端<br/>src/"] -->|REST / SSE| BFF["Node Express BFF<br/>server/ · 端口 8787"]
+  BFF -->|"内部 HTTP<br/>AGENT_SERVICE_URL=8790"| AG["Python Agent Service<br/>agent-service/ · FastAPI"]
+  BFF -.->|"/mcp · 7 个工具"| MCP["MCP Server<br/>server/mcp/"]
+  AG -->|"MCP Client（Python SDK）<br/>/agent/mcp/tools · /call"| MCP
+
+  subgraph AGENT["agent-service（Python 3.13 / uv）"]
+    G1["agents/classroom_turn<br/>retrieve → orchestrate → Send 并行 student_actor → observer"]
+    G2["agents/classroom_thread<br/>interrupt/resume + AsyncSqliteSaver"]
+    G3["workflows/lesson_workflow<br/>retrieve → draft → critic → (revise → critic)*"]
+    R["rag/<br/>清洗 → 父子切片 → 混合检索"]
+    M["memory/<br/>AsyncSqliteStore 长期记忆 + 会话摘要"]
+    C["mcp_client/"]
+  end
+  AG --- G1 & G2 & G3 & R & M & C
+
+  R --> QD[("Qdrant 1.20<br/>Docker 容器 yishixun-qdrant :6333")]
+  R --> BM[("SQLite FTS5<br/>agent-service/data/rag.db")]
+  G2 --> CK[("agent_runtime.db<br/>LangGraph checkpoint")]
+  M --> MM[("memory.db<br/>LangGraph Store")]
+  AG --> EMB["Ollama bge-m3<br/>1024 维本地 embedding"]
+  G1 & G3 --> LLM["Ollama qwen2.5:7b<br/>本地对话模型"]
+  BFF --- DB[("data/knowledge.db 等<br/>业务数据（不变）")]
+  BFF -->|"上传/删除文档同步"| R
+```
+
+**为什么双服务**：现有 TS 业务（教案/反思/语音/导出/前端）稳定，全量重写风险高；Python 的 LangGraph / qdrant-client / 评测生态更成熟，把 Agent 能力做成独立 Runtime 用 OpenAPI + 契约测试接入，是收益最高的方案。代价是要维护契约，用 `AGENT_RUNTIME` 开关与回退路径兜底。
+
+## 2. 一轮课堂时序（python 运行时）
+
+```mermaid
+sequenceDiagram
+  participant FE as 前端
+  participant BFF as Node BFF
+  participant PY as Python Agent Service
+  participant QD as Qdrant + SQLite FTS
+  participant OL as Ollama
+  participant CK as checkpoint / memory
+
+  FE->>BFF: POST /api/classroom/teacher-speak
+  BFF->>BFF: analyzeTeacherAction + updateHandledEvents
+  BFF->>PY: POST /agent/classroom/turn {stateSummary, action, control, ...}
+  PY->>CK: aget_state(thread_id=sessionId)
+  alt 已暂停
+    PY-->>BFF: {status:"paused", plan:null, reactions:[]}
+  else running
+    PY->>CK: 召回学生类型长期记忆
+    PY->>PY: retrieve（RAG search top3）
+    PY->>OL: orchestrate（调度 JSON）
+    par Send 并行
+      PY->>OL: student_actor × N（含历史记忆与调控指令）
+    end
+    PY->>CK: 写入本轮表现记忆
+    PY->>OL: 每 4 轮增量摘要（失败回退确定性摘要）
+    PY->>CK: ainvoke(Command(resume=payload)) 持久化
+    PY-->>BFF: {plan, reactions, observerTips, trace, turnCount, latencyMs}
+  end
+  BFF->>BFF: applyAgentReactions 更新学生状态/指标/时间线/事件
+  BFF-->>FE: ClassroomSpeakResponse（前端契约不变）
+```
+
+**Node 与 Python 的职责边界**：Node 拥有业务状态（学生列表、时间线、事件、指标、训练者控制、报告、导出）；Python 只负责“这一轮谁回答、说什么、触发什么事件、给什么观察提示”，返回后由 Node 落状态，避免双写冲突。
+
+**失败回退**：Python 不可达 / 返回结构异常 → `teacherSpeak` 自动走 Node 原链；单步 LLM 失败 → 调度走确定性规则、学生回答走画像回退（`generationMode:"fallback"`）；RAG 失败 → 仅用 BM25 或跳过检索并写 warning。
+
+## 3. RAG 2.0 链路
+
+```mermaid
+flowchart LR
+  A["上传/导入文档"] --> B["清洗<br/>unicode 归一·零宽字符·页码行·重复页眉页脚·SimHash 近重复·噪声行"]
+  B --> C["结构感知父子切片<br/>Markdown 标题路径栈 · parent 1200 / child 400 · 15% overlap · 表格独立"]
+  C --> D["bge-m3 embedding<br/>heading_path + content"]
+  C --> E["SQLite rag.db<br/>documents/parents/chunks + FTS5(jieba search tokens)"]
+  D --> F[("Qdrant yishixun_chunks<br/>uuid5 确定性点 id + payload 过滤")]
+  Q["查询"] --> G["BM25 top20"] & H["dense top20"]
+  E --> G
+  F --> H
+  G & H --> I["RRF(k=60) 融合 + 归一化"]
+  I --> J["拒答判定<br/>max dense < 0.5 且无关键词重合 ≥2"]
+  J --> K["MMR(λ=0.7) 去重"]
+  K --> L["Citations<br/>父块全文 + snippet + headingPath + page + score"]
+```
+
+- 检索参数：`RAG_TOP_K=6`、`RAG_CANDIDATE_K=20`、`RAG_RRF_K=60`、`RAG_MIN_VECTOR_SCORE=0.5`、`RAG_MMR_LAMBDA=0.7`、`RAG_PARENT_SIZE=1200`、`RAG_CHILD_SIZE=400`、`RAG_CHILD_OVERLAP_RATIO=0.15`。
+- 评测：`evals/rag_golden.jsonl` 24 条（18 有答案 + 6 域外），`scripts/rag_eval.py` 对比旧 FTS5 窗口切片链路 vs 新链路，结果见 `docs/experiments/01-rag.md`：Recall@3 88.9%→100%、Recall@5 94.4%→100%、MRR@5 0.817→0.907、nDCG@5 0.849→0.931、无答案拒答 16.7%→100%、误拒 0%，平均延迟 0.15ms→49.9ms（本地 bge-m3 在线只编码 query）。
+
+## 4. 记忆体系
+
+| 层 | 实现 | 生命周期 | 写入 | 读取 |
+|---|---|---|---|---|
+| 短期对话 | 线程图 state（history、pending）+ Node stateSummary.recentTimeline(最近10条) | 单会话 | 每轮追加 | 每轮注入调度/学生提示词 |
+| 会话摘要 | `sessionSummary`（线程 checkpoint 字段） | 单会话，可跨重启恢复 | 每 4 轮增量摘要（LLM，失败确定性回退） | 调度提示词“课堂前情摘要” |
+| 长期记忆 | LangGraph `AsyncSqliteStore`（`memory.db`） | 跨会话（按 `student_type` 命名空间） | 每轮反应确定性抽取；LLM 抽取 API；置信度/去重/容量淘汰 | 按学生类型召回 top-k 注入学生提示词 |
+| 工具知识 | RAG 索引（Qdrant + FTS5） | 持久 | 文档同步/重建 | retrieve 节点 / 教案 retrieve 节点 |
+
+## 5. 接口清单
+
+### Python Agent Service（FastAPI，自动文档 `/docs`）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/health` | 版本、langgraph 版本、runtimeDb/memoryDb、RAG 配置 |
+| POST | `/rag/search` | 混合检索（query/baseIds/topK/minScore）→ citations + refused + debug |
+| POST | `/rag/ingest` | 直接传入文本入库（清洗/切片/向量化） |
+| POST | `/rag/ingest-from-node` | 从 Node `knowledge.db` 读取指定文档并入库 |
+| POST | `/rag/reindex` | 重建 Node 全部知识库文档索引 |
+| GET | `/rag/stats` `/rag/documents` | 索引统计 / 文档列表 |
+| DELETE | `/rag/documents/{document_id}` | 删除文档的父块、子块与向量点 |
+| POST | `/agent/classroom/session` | 初始化/恢复课堂线程（thread_id=sessionId） |
+| POST | `/agent/classroom/turn` | 执行一轮课堂（resume interrupt） |
+| POST | `/agent/classroom/control` | pause / resume / steer / clear_steer |
+| GET | `/agent/classroom/sessions/{session_id}/state` | 线程状态（control、turnCount、history、sessionSummary、lastResult） |
+| POST | `/agent/memory/remember` `/search` `/extract` | 长期记忆写入 / 召回 / LLM 抽取 |
+| GET | `/agent/memory/items` `/stats` | 查询 / 统计 |
+| DELETE | `/agent/memory/items/{key}` `/namespaces` | 删除单条 / 清空命名空间（支持前缀 `exact=false`） |
+| POST | `/agent/lesson/draft` `/draft/stream` | 备课工作流（JSON / SSE 进度） |
+| GET | `/agent/mcp/tools`，POST `/agent/mcp/call` | Python MCP Client 调用 Node `/mcp` |
+
+### Node BFF 新增/变化（`AGENT_RUNTIME=python` 时生效）
+
+| 路径 | 行为 |
+|---|---|
+| `GET /api/health` | 返回 `{ok, agentRuntime}` |
+| `GET /api/agent/status` | 探测 Python Agent Service 可达性与 `/health` 摘要 |
+| `POST /api/knowledge/search` | 全部 baseId 以 `kb_` 开头且 query 非空时转发 `/rag/search`，失败回退本地 FTS5 |
+| 上传/删除知识库文档 | 异步触发 `/rag/ingest-from-node` / `DELETE /rag/documents/{id}` |
+| `POST /api/classroom/teacher-speak`、`/action` | python 模式转发 `/agent/classroom/turn`；失败回退 Node 链 |
+| `POST /api/classroom/control`、MCP `control_classroom` | 同步控制状态到 `/agent/classroom/control` |
+| `POST /api/lesson-plans/generate` | python 模式且 generate：走 `/agent/lesson/draft` 并映射回 `LessonPlanDraft`；失败回退 Node 教案链 |
+
+## 6. 配置与本地运行
+
+```bash
+# 1) 启动向量库（Docker）与本地模型（Ollama，需已 pull bge-m3 与 qwen2.5:7b）
+docker compose up -d qdrant
+ollama serve &
+ollama pull bge-m3
+ollama pull qwen2.5:7b
+
+# 2) 安装依赖
+npm install
+uv sync --directory agent-service
+
+# 3) 重建知识库索引（Node knowledge.db -> Python RAG）
+npm run rag:reindex
+
+# 4) 一键起三个进程：Node BFF(8787) + Vite(5173) + Python Agent(8790)
+npm run dev
+# 默认 AGENT_RUNTIME=node；要启用 Python 运行时在 .env 设 AGENT_RUNTIME=python
+```
+
+关键环境变量见 `.env.example`：`AGENT_RUNTIME`、`AGENT_SERVICE_URL`、`AGENT_CLASSROOM_TIMEOUT_MS`、`AGENT_LESSON_TIMEOUT_MS`、`OLLAMA_MODEL`、`OLLAMA_BASE_URL`、`QDRANT_URL`、`QDRANT_COLLECTION`、`AGENT_EMBEDDING_MODEL/DIM`、`RAG_*`、`NODE_KNOWLEDGE_DB_PATH`、`NODE_MCP_URL` 等。
+
+## 7. 测试与质量
+
+```bash
+npm run test:ai     # Node AI 单测（42 用例，含契约/回退/控制/教案适配）
+npm run test:knowledge
+npm run test:agent  # pytest（45 passed / 2 skipped；新增 1 个需 MCP_NODE_INTEGRATION=1 的联调用例）
+npm run eval:validate
+```
+
+- `agent-service/pyproject.toml`：`asyncio_mode=auto`、`addopts="--basetemp=.pytest-tmp"`、ruff line-length=100；mock LLM 全部走 `tests/fakes.py` 或测试内 Fake，不消耗真实 token。
+- Qdrant 集成测试：`RAG_QDRANT_INTEGRATION=1 uv run --directory agent-service pytest tests/test_qdrant_integration.py`（需 Qdrant 容器运行）。
+- MCP 联调测试：`MCP_NODE_INTEGRATION=1` 且 Node 服务在 8787 运行时执行 `tests/test_mcp_client.py`。
+
+## 8. 已知取舍与待办
+
+- **Lesson workflow** 仅接入 Node 的 `generate` 路径，`refine` 与流式教案接口仍走 Node 链；Python 自带 `/agent/lesson/draft/stream` SSE，可作为后端能力独立演示。
+- **长期记忆召回** 目前是关键词重叠（零 embedding 成本、可解释），未接向量召回；`MemoryStore.search` 可扩展 embedder。
+- **真实评测缺口**：课堂与备课的真实模型 A/B（node vs python、单次 vs 反思闭环、记忆开 vs 关）尚未系统跑；现有数字来自黄金集（RAG）、mock 单测与 1 轮真实冒烟，文档中已如实标注。
+- **不做**：全量 Python 重写、前端重做、同时引入多个向量库、为凑关键词堆砌组件。

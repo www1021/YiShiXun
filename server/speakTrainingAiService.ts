@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { isQwenConfigured, streamQwenChat } from "./qwenOpenAiClient.js";
+import { streamQwenChat } from "./qwenOpenAiClient.js";
+import { hasConfiguredChatProvider } from "./ai/gateway.js";
 import type {
   DefenseOptimizationPlan,
   DefenseQuestion,
@@ -31,7 +32,7 @@ export async function generateSpeakAiEnhancement({
   report: SpeakTrainingReport;
   citations: Array<{ documentName: string; snippet: string }>;
 }) {
-  if (!isQwenConfigured()) {
+  if (!hasConfiguredChatProvider()) {
     return undefined;
   }
 
@@ -82,7 +83,7 @@ export async function enhanceDefenseOptimizationWithAi({
   session: SpeakTrainingSessionState;
   plan: DefenseOptimizationPlan | undefined;
 }) {
-  if (!isQwenConfigured() || !plan?.items.length) {
+  if (!hasConfiguredChatProvider() || !plan?.items.length) {
     return undefined;
   }
 

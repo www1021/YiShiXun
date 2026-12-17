@@ -17,3 +17,13 @@ vite.config.d.ts
 .DS_Store
 Thumbs.db
 .workbuddy/
+
+# Python agent-service
+agent-service/.venv/
+agent-service/data/
+__pycache__/
+*.pyc
+.pytest_cache/
+agent-service/.pytest-tmp/
+.ruff_cache/
+.uv-cache/

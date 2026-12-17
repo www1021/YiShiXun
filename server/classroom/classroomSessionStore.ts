@@ -7,6 +7,10 @@ export class ClassroomSessionStore {
     return this.sessions.get(sessionId);
   }
 
+  list() {
+    return [...this.sessions.values()];
+  }
+
   save(state: ClassroomState) {
     this.sessions.set(state.sessionId, state);
     return state;

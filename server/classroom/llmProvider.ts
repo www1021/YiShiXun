@@ -1,4 +1,4 @@
-import { isQwenConfigured, streamQwenChat } from "../qwenOpenAiClient.js";
+import { chatCompletion, hasConfiguredChatProvider } from "../ai/gateway.js";
 
 export type LlmProvider = {
   generateStudentReaction(prompt: string, options?: { timeoutMs?: number }): Promise<string>;
@@ -21,57 +21,52 @@ export const mockLlmProvider: LlmProvider = {
 };
 
 export function createClassroomLlmProvider(): LlmProvider {
-  if (!isQwenConfigured()) {
+  if (!hasConfiguredChatProvider()) {
     return mockLlmProvider;
   }
 
   return {
     mode: "llm",
     async generateStudentReaction(prompt, options) {
-      return runMimoText(
+      return runClassroomModel(
         `你是虚拟课堂学生智能体。请严格按要求输出 JSON，不要输出 Markdown。\n${prompt}`,
+        "classroom.student_reaction",
         options
       );
     },
     async generateObserverTip(prompt) {
-      return runMimoText(`你是师范生微格教学课堂观察员。请只给一句具体、克制、可操作的实时建议。\n${prompt}`);
+      return runClassroomModel(
+        `你是师范生微格教学课堂观察员。请只给一句具体、克制、可操作的实时建议。\n${prompt}`,
+        "classroom.observer_tip"
+      );
     },
     async generateClassroomReport(prompt, options) {
-      return runMimoText(
+      return runClassroomModel(
         `你是师范生教学能力诊断专家。请用一段专业但简洁的话补充课堂诊断洞察。\n${prompt}`,
+        "classroom.report_insight",
         options
       );
     }
   };
 }
 
-async function runMimoText(prompt: string, options: { timeoutMs?: number } = {}) {
-  let content = "";
-  const controller = new AbortController();
-  const timeout = options.timeoutMs
-    ? setTimeout(() => controller.abort(), options.timeoutMs)
-    : undefined;
+async function runClassroomModel(
+  prompt: string,
+  task: string,
+  options: { timeoutMs?: number } = {}
+) {
+  const result = await chatCompletion({
+    task,
+    messages: [
+      {
+        role: "user",
+        content: prompt
+      }
+    ],
+    enableThinking: false,
+    timeoutMs: options.timeoutMs ?? 8000,
+    maxTokens: 1024
+  });
 
-  try {
-    const result = await streamQwenChat({
-      messages: [
-        {
-          role: "user",
-          content: prompt
-        }
-      ],
-      enableThinking: false,
-      signal: controller.signal,
-      onDelta(delta) {
-        content += delta;
-      },
-      onThinkingDelta() {}
-    });
-
-    return (result.visibleAssistantContent || content).trim();
-  } finally {
-    if (timeout) {
-      clearTimeout(timeout);
-    }
-  }
+  return result.text.trim();
 }

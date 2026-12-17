@@ -31,6 +31,19 @@ export type ClassroomEventType =
   | "time_risk"
   | "discipline_issue";
 
+export type StudentInterruptPolicy =
+  | "only_when_called"
+  | "when_question_matches"
+  | "rarely"
+  | "often";
+
+export type StudentBehaviorBlueprint = {
+  goal: string;
+  triggers: string[];
+  responseStyle: string;
+  interruptPolicy: StudentInterruptPolicy;
+};
+
 export type StudentAgent = {
   id: string;
   name: string;
@@ -45,7 +58,24 @@ export type StudentAgent = {
   recentMemory: string[];
   currentStatus: StudentStatus;
   lastReaction: string;
+  behaviorBlueprint?: StudentBehaviorBlueprint;
 };
+
+export type ClassroomControlMode = "running" | "paused";
+
+export type ClassroomSteerDirective = {
+  id: string;
+  instruction: string;
+  createdAt: number;
+};
+
+export type ClassroomControlState = {
+  mode: ClassroomControlMode;
+  directives: ClassroomSteerDirective[];
+  pausedAt?: number;
+};
+
+export type ClassroomControlAction = "pause" | "resume" | "steer" | "clear_steer";
 
 export type ClassroomMetrics = {
   participation: number;
@@ -102,6 +132,7 @@ export type ClassroomState = ClassroomConfig & {
   studentMemoryTimeline: StudentMemoryTimelineItem[];
   events: ClassroomEvent[];
   agentRunStats: AgentRunStats;
+  control?: ClassroomControlState;
   turnCount: number;
   createdAt: number;
   updatedAt: number;

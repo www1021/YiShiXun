@@ -1,16 +1,29 @@
 {
   "scripts": {
-    "dev": "concurrently -k -n server,client -c blue,green \"npm run dev:server\" \"npm run dev:client\"",
+    "dev": "concurrently -k -n server,client,agent -c blue,green,magenta \"npm run dev:server\" \"npm run dev:client\" \"npm run dev:agent\"",
     "dev:client": "vite --host 127.0.0.1",
     "dev:server": "tsx watch server/index.ts",
+    "dev:agent": "uv run --directory agent-service uvicorn app.main:app --host 127.0.0.1 --port 8790 --reload",
+    "qdrant:up": "docker compose up -d qdrant",
+    "test:agent": "uv run --directory agent-service pytest -q",
+    "rag:reindex": "uv run --directory agent-service python scripts/reindex_from_node.py",
     "test:knowledge": "tsx --test server/knowledgeService.test.ts",
+    "test:ai": "tsx --test server/agentClient.test.ts server/ai/gateway.test.ts server/ai/judge.test.ts server/ai/prompts.test.ts server/ai/toolLoop.test.ts server/classroom/classroomOrchestratorAgent.test.ts server/classroom/classroomControl.test.ts server/classroom/pythonClassroomRuntime.test.ts server/lessonWorkflowClient.test.ts server/mcp/classroomMcp.test.ts",
+    "test": "npm run test:ai && npm run test:knowledge && npm run test:agent",
+    "eval:judge": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/promptfooconfig.yaml --no-cache",
+    "eval:orchestrator": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/promptfooconfig.orchestrator.yaml --no-cache",
+    "eval:validate": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo validate -c evals/promptfooconfig.yaml && PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo validate -c evals/promptfooconfig.orchestrator.yaml && PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo validate -c evals/promptfooconfig.rag.yaml && PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo validate -c evals/promptfooconfig.tool.yaml",
     "build": "tsc -b && tsc -p tsconfig.server.json && vite build",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "eval:rag": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/promptfooconfig.rag.yaml --no-cache",
+    "eval:tool": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/promptfooconfig.tool.yaml --no-cache"
   },
   "dependencies": {
     "@langfuse/client": "^5.9.1",
     "@langfuse/otel": "^5.9.1",
     "@langfuse/tracing": "^5.9.1",
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.5.0",
     "@opentelemetry/sdk-node": "^0.220.0",
     "@vitejs/plugin-react": "^5.1.1",
     "better-sqlite3": "^12.11.1",
@@ -27,9 +40,11 @@
     "react-dom": "^19.0.0",
     "typescript": "^5.7.2",
     "vite": "^6.0.1",
-    "ws": "^8.21.0"
+    "ws": "^8.21.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
     "@types/better-sqlite3": "^7.6.13",
     "@types/express": "^5.0.6",
     "@types/multer": "^2.1.0",
@@ -38,6 +53,7 @@
     "@types/react-dom": "^19.0.1",
     "@types/ws": "^8.18.1",
     "concurrently": "^10.0.3",
+    "promptfoo": "^0.128.0",
     "tsx": "^4.22.4"
   }
 }

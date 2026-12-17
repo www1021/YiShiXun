@@ -1,0 +1,73 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=("../.env", ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    service_name: str = "yishixun-agent"
+    service_version: str = "0.2.0"
+
+    agent_host: str = "127.0.0.1"
+    agent_port: int = 8790
+    agent_data_dir: Path = Path("data")
+
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen2.5:7b"
+    agent_classroom_llm_timeout_s: float = 30.0
+    agent_embedding_model: str = "bge-m3"
+    agent_embedding_dim: int = 1024
+    agent_embedding_batch_size: int = 16
+    agent_embedding_timeout_s: float = 60.0
+
+    qdrant_url: str = "http://127.0.0.1:6333"
+    qdrant_collection: str = "yishixun_chunks"
+
+    node_knowledge_db_path: Path = Path("../data/knowledge.db")
+
+    rag_top_k: int = 6
+    rag_candidate_k: int = 20
+    rag_rrf_k: int = 60
+    rag_min_vector_score: float = 0.5
+    rag_min_query_overlap: int = 2
+    rag_mmr_lambda: float = 0.7
+    rag_parent_size: int = 1200
+    rag_child_size: int = 400
+    rag_child_overlap_ratio: float = 0.15
+
+    agent_memory_min_confidence: float = 0.55
+    agent_memory_top_k: int = 5
+    agent_memory_max_per_namespace: int = 200
+    agent_summary_turn_interval: int = 4
+
+    node_mcp_url: str = "http://127.0.0.1:8787/mcp"
+    agent_mcp_timeout_s: float = 15.0
+
+    @property
+    def runtime_db_path(self) -> Path:
+        return self.agent_data_dir / "agent_runtime.db"
+
+    @property
+    def rag_db_path(self) -> Path:
+        return self.agent_data_dir / "rag.db"
+
+    @property
+    def agent_memory_db_path(self) -> Path:
+        return self.agent_data_dir / "memory.db"
+
+    @property
+    def ollama_root(self) -> str:
+        root = self.ollama_base_url.strip().rstrip("/")
+        root = root.removesuffix("/v1")
+        return root
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

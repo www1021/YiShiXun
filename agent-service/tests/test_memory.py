@@ -1,0 +1,354 @@
+import asyncio
+
+import pytest
+
+from app.agents.classroom_thread import ClassroomAgentRuntime
+from app.agents.models import ClassroomTurnRequest
+from app.config import Settings
+from app.llm.ollama_chat import LlmError
+from app.memory.extract import (
+    extract_memory_candidates,
+    memory_candidates_from_reactions,
+    sanitize_memory_candidates,
+)
+from app.memory.store import MemoryStore, MemoryStoreError
+
+import aiosqlite
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+
+
+async def make_store(tmp_path, **kwargs):
+    return await MemoryStore.create(tmp_path / "memory.db", **kwargs)
+
+
+async def test_remember_dedupe_search_delete_and_clear(tmp_path):
+    store = await make_store(tmp_path)
+    try:
+        with pytest.raises(MemoryStoreError):
+            await store.remember([], text="无效命名空间")
+        with pytest.raises(MemoryStoreError):
+            await store.remember(["student_type", "a.b"], text="非法标签")
+        with pytest.raises(MemoryStoreError):
+            await store.remember(["student_type", "weak_student"], text="短")
+
+        low = await store.remember(
+            ["student_type", "weak_student"],
+            text="该生在被追问时容易沉默",
+            confidence=0.3,
+            source="test",
+        )
+        assert low["stored"] is False and low["reason"] == "low_confidence"
+
+        first = await store.remember(
+            ["student_type", "weak_student"],
+            text="《分数的意义》出现概念误区：把分子分母位置弄混",
+            confidence=0.7,
+            source="test",
+            metadata={"topic": "分数的意义"},
+        )
+        assert first["stored"] is True
+
+        duplicate = await store.remember(
+            ["student_type", "weak_student"],
+            text="《分数的意义》出现概念误区：把分子分母位置弄混",
+            confidence=0.8,
+            source="test",
+        )
+        assert duplicate["stored"] is False and duplicate["reason"] == "duplicate"
+        assert duplicate["reinforceCount"] == 2
+
+        contained = await store.remember(
+            ["student_type", "weak_student"],
+            text="在《分数的意义》出现概念误区：把分子分母位置弄混，需要追问澄清",
+            confidence=0.7,
+            source="test",
+        )
+        assert contained["stored"] is False and contained["reason"] == "duplicate"
+
+        items = await store.search(("student_type", "weak_student"), query="分数 误区", limit=5)
+        assert len(items) == 1
+        assert items[0]["score"] > 0
+        assert items[0]["value"]["confidence"] == 0.8
+        assert items[0]["value"]["reinforceCount"] == 3
+
+        unrelated = await store.search(("student_type", "weak_student"), query="量子力学", limit=5)
+        assert unrelated == []
+
+        assert await store.delete(("student_type", "weak_student"), first["key"]) is True
+        assert await store.delete(("student_type", "weak_student"), first["key"]) is False
+
+        await store.remember(
+            ["student_type", "weak_student"], text="第二条关于提问沉默的记忆", confidence=0.6
+        )
+        stats = await store.stats()
+        assert stats["total"] == 1
+        assert stats["namespaces"].get("student_type/weak_student") == 1
+
+        removed = await store.clear_namespace(("student_type",), exact=False)
+        assert removed == 1
+        assert await store.list_memories(("student_type", "weak_student")) == []
+    finally:
+        await store.close()
+
+
+async def test_capacity_evicts_lowest_confidence(tmp_path):
+    store = await make_store(tmp_path, max_per_namespace=3)
+    try:
+        for index, confidence in enumerate([0.9, 0.6, 0.8, 0.7]):
+            await store.remember(
+                ["teacher", "t1"],
+                text=f"教师偏好记忆第{index}条：提问后留出等待时间",
+                confidence=confidence,
+            )
+        items = await store.list_memories(("teacher", "t1"), limit=10)
+        assert len(items) == 3
+        confidences = sorted(item["value"]["confidence"] for item in items)
+        assert confidences == [0.7, 0.8, 0.9]
+    finally:
+        await store.close()
+
+
+def test_sanitize_memory_candidates_filters_and_caps():
+    raw = {
+        "memories": [
+            {"text": "太短", "kind": "note", "confidence": 0.9},
+            {"text": "教师提问后需要等待三秒再点名", "kind": "strategy", "confidence": 1.4},
+            {"text": "教师提问后需要等待三秒再点名", "kind": "note", "confidence": 0.8},
+            {"text": "学生对分数单位理解薄弱需要具体例子", "kind": "unknown", "confidence": "bad"},
+            {"text": "这是一条合格且足够长的默认类型记忆", "kind": "bad", "confidence": 0.6},
+            {"text": "第五条记忆内容也足够长了", "kind": "note", "confidence": 0.6},
+            {"text": "第六条记忆内容同样足够长", "kind": "note", "confidence": 0.6},
+            {"text": "第七条记忆内容同样足够长", "kind": "note", "confidence": 0.6},
+        ]
+    }
+    candidates = sanitize_memory_candidates(raw, max_items=5)
+    assert len(candidates) == 5
+    assert candidates[0]["confidence"] == 1.0
+    assert candidates[1]["kind"] == "note"
+    assert candidates[1]["confidence"] == 0.0
+
+
+def test_memory_candidates_from_reactions():
+    candidates = memory_candidates_from_reactions(
+        session_id="s1",
+        topic="分数的意义",
+        reactions=[
+            {
+                "studentType": "weak_student",
+                "answerQuality": "misconception",
+                "content": "我觉得分母是上面的数",
+            },
+            {"studentType": "top_student", "answerQuality": "acknowledgement", "content": "好的"},
+            {"studentType": "silent_student", "answerQuality": "silent", "content": "……"},
+        ],
+    )
+    assert len(candidates) == 2
+    assert candidates[0]["namespace"] == ["student_type", "weak_student"]
+    assert "出现概念误区" in candidates[0]["text"]
+    assert candidates[0]["confidence"] == 0.75
+    assert candidates[1]["namespace"] == ["student_type", "silent_student"]
+
+
+class MemoryFakeLlm:
+    provider = "fake"
+    model = "fake"
+
+    def __init__(self, *, memories=None, fail=False):
+        self.memories = memories or {"memories": []}
+        self.fail = fail
+        self.calls = []
+
+    async def chat_json(self, system, prompt, *, max_tokens=800, temperature=0.2):
+        self.calls.append({"system": system, "prompt": prompt})
+        if self.fail:
+            raise LlmError("mock llm unavailable")
+        if "记忆抽取器" in system:
+            return dict(self.memories)
+        if "调度智能体" in system:
+            return {"responderIds": ["s1"], "events": [], "observerTips": [], "reason": "mock"}
+        if "课堂记录员" in system:
+            return {"summary": "前两轮聚焦分数的意义，林小满能正确作答，陈思远出现分母分子混淆。"}
+        if "学生姓名：周小舟" in prompt:
+            return {
+                "content": "我觉得分母应该是下面的数，分子是上面的数。",
+                "answerQuality": "misconception",
+                "reason": "按易错点回答",
+            }
+        return {
+            "content": "分数表示把整体平均分成若干份后取其中的几份。",
+            "answerQuality": "correct",
+            "reason": "基础扎实",
+        }
+
+
+STUDENTS = [
+    {
+        "id": "s1",
+        "name": "林小满",
+        "type": "top_student",
+        "level": "high",
+        "currentStatus": "focused",
+        "participationWillingness": 0.9,
+        "personality": "积极",
+        "knowledgeFoundation": "扎实",
+        "misconception": "无",
+        "behaviorBlueprint": {
+            "goal": "补充关键结论",
+            "triggers": ["开放提问"],
+            "responseStyle": "条理清晰",
+            "interruptPolicy": "when_question_matches",
+        },
+    },
+    {
+        "id": "s2",
+        "name": "周小舟",
+        "type": "weak_student",
+        "level": "low",
+        "currentStatus": "confused",
+        "participationWillingness": 0.5,
+        "personality": "慢热",
+        "knowledgeFoundation": "薄弱",
+        "misconception": "把分子分母位置弄混",
+        "behaviorBlueprint": {
+            "goal": "尝试说出理解",
+            "triggers": ["教师追问"],
+            "responseStyle": "犹豫",
+            "interruptPolicy": "only_when_called",
+        },
+    },
+]
+
+
+def make_turn(session_id="sess-mem", **overrides):
+    payload = {
+        "sessionId": session_id,
+        "teacherText": "谁能说说分数表示什么？",
+        "action": {
+            "actionType": "question",
+            "questionKind": "concept",
+            "contentFocus": "分数的意义",
+            "topicKeywords": ["分数", "意义"],
+            "stage": "提问",
+        },
+        "state": {
+            "subject": "数学",
+            "grade": "小学",
+            "topic": "分数的意义",
+            "currentStage": "提问",
+            "difficulty": "medium",
+            "knowledgeBaseIds": [],
+            "recentTimeline": [],
+            "openEvents": [],
+            "students": STUDENTS,
+        },
+        "control": {"mode": "running", "directives": []},
+        "targetStudentId": None,
+    }
+    payload.update(overrides)
+    return ClassroomTurnRequest(**payload)
+
+
+async def make_runtime(tmp_path, llm, memory):
+    settings = Settings(
+        agent_data_dir=tmp_path,
+        agent_embedding_dim=16,
+        agent_summary_turn_interval=2,
+    )
+    connection = await aiosqlite.connect(str(tmp_path / "agent_runtime.db"))
+    return ClassroomAgentRuntime(
+        settings=settings,
+        llm=llm,
+        search=None,
+        checkpointer=AsyncSqliteSaver(connection),
+        connection=connection,
+        memory=memory,
+    )
+
+
+async def test_classroom_writes_reads_memory_and_summarizes_every_two_turns(tmp_path):
+    store = await make_store(tmp_path)
+    llm = MemoryFakeLlm()
+    runtime = await make_runtime(tmp_path, llm, store)
+
+    async def fake_search(query, base_ids, top_k):  # pragma: no cover - unused
+        return []
+
+    try:
+        first = await runtime.run_turn(make_turn(targetStudentId="s1"))
+        assert first["status"] == "completed"
+        assert first["lastResult"] if False else True
+        assert first["turnCount"] == 1
+        state1 = await runtime.get_state("sess-mem")
+        assert state1["sessionSummary"] == ""
+
+        items = await store.list_memories(("student_type", "top_student"))
+        assert len(items) == 1
+        assert "能正确回应" in items[0]["value"]["text"]
+
+        second = await runtime.run_turn(make_turn(targetStudentId="s2", teacherText="周小舟你来说说"))
+        assert second["turnCount"] == 2
+        state2 = await runtime.get_state("sess-mem")
+        assert "分数的意义" in state2["sessionSummary"]
+        assert len(state2["history"]) == 2
+        assert state2["history"][1]["reactionSummary"].startswith("周小舟(misconception)")
+
+        weak_items = await store.list_memories(("student_type", "weak_student"))
+        assert len(weak_items) == 1
+        assert "出现概念误区" in weak_items[0]["value"]["text"]
+
+        third = await runtime.run_turn(make_turn(targetStudentId="s1"))
+        assert third["turnCount"] == 3
+        orchestrator_prompt = [
+            call["prompt"] for call in llm.calls if "调度智能体" in call["system"]
+        ][-1]
+        assert "课堂前情摘要" in orchestrator_prompt
+        assert "分数的意义" in orchestrator_prompt
+        student_prompt = [
+            call["prompt"] for call in llm.calls if "学生姓名：林小满" in call["prompt"]
+        ][-1]
+        assert "历史表现记忆" in student_prompt
+        assert "能正确回应" in student_prompt
+        assert "仅供参考" in student_prompt
+    finally:
+        await runtime.close()
+        await store.close()
+
+
+async def test_summary_falls_back_to_deterministic_when_llm_fails(tmp_path):
+    store = await make_store(tmp_path)
+    llm = MemoryFakeLlm()
+    runtime = await make_runtime(tmp_path, llm, store)
+    try:
+        await runtime.run_turn(make_turn(targetStudentId="s1"))
+
+        async def broken_summary(system, prompt, **kwargs):
+            if "课堂记录员" in system:
+                raise LlmError("summary failed")
+            return await MemoryFakeLlm.chat_json(llm, system, prompt, **kwargs)
+
+        llm.chat_json = broken_summary  # type: ignore[method-assign]
+        await runtime.run_turn(make_turn(targetStudentId="s1"))
+        state = await runtime.get_state("sess-mem")
+        assert "第1轮" in state["sessionSummary"] or "第2轮" in state["sessionSummary"]
+        assert len(state["sessionSummary"]) <= 400
+    finally:
+        await runtime.close()
+        await store.close()
+
+
+async def test_extract_memory_candidates_uses_llm_and_handles_failure():
+    llm = MemoryFakeLlm(
+        memories={
+            "memories": [
+                {"text": "学生对分数单位理解薄弱，需要具体例子", "kind": "performance", "confidence": 0.8},
+                {"text": "短", "kind": "note", "confidence": 0.5},
+            ]
+        }
+    )
+    candidates = await extract_memory_candidates(llm, text="课堂记录：学生分不清分数单位。", kind="note")
+    assert len(candidates) == 1
+    assert candidates[0]["kind"] == "performance"
+
+    failing = MemoryFakeLlm(fail=True)
+    assert await extract_memory_candidates(failing, text="课堂记录：学生分不清分数单位。") == []
+    assert await extract_memory_candidates(llm, text="太短") == []

@@ -2,11 +2,15 @@ import { randomUUID } from "node:crypto";
 import type {
   ClassroomActionRequest,
   ClassroomConfig,
+  ClassroomControlRequest,
+  ClassroomControlState,
   ClassroomSpeakResponse,
   ClassroomStage,
+  ClassroomState,
   ClassroomTimelineItem
 } from "./classroomTypes.js";
 import { createClassroomState } from "./classroomGenerator.js";
+import { defaultBehaviorBlueprint } from "./studentAgentFactory.js";
 import { generateObserverTips } from "./classroomObserverAgent.js";
 import { generateClassroomReport } from "./classroomReportGenerator.js";
 import { ClassroomSessionStore } from "./classroomSessionStore.js";
@@ -14,9 +18,19 @@ import {
   triggerClassroomEvents,
   updateHandledEvents
 } from "./classroomEventEngine.js";
-import { generateStudentReactions } from "./studentReactionEngine.js";
+import { applyAgentReactions, generateStudentReactions } from "./studentReactionEngine.js";
 import { analyzeTeacherAction } from "./teacherActionAnalyzer.js";
 import { createClassroomLlmProvider, type LlmProvider } from "./llmProvider.js";
+import {
+  CLASSROOM_EVENT_SEVERITY,
+  planClassroomTurnWithAgent,
+  type ClassroomOrchestrationPlan
+} from "./classroomOrchestratorAgent.js";
+import {
+  isPythonAgentRuntime,
+  pythonPlanToOrchestration,
+  runPythonClassroomTurn
+} from "./pythonClassroomRuntime.js";
 import {
   observeOperation,
   recordClassroomMetricScores,
@@ -79,36 +93,112 @@ export class ClassroomService {
           throw new ClassroomServiceError(400, "教师发言不能为空。");
         }
 
+        if (state.control?.mode === "paused") {
+          throw new ClassroomServiceError(409, "课堂已暂停：请先点击继续课堂，再发送教师发言。");
+        }
+
         const callContext = parseTargetedCallContext(text);
         const visibleText = stripTargetedCallMarker(text);
         const analysisText = callContext?.sourceQuestion || text;
         const teacherAction = analyzeTeacherAction(analysisText, state);
         const handledEvents = updateHandledEvents(state.events, visibleText, teacherAction);
-        const reactionResult = await generateStudentReactions(
-          { ...state, events: handledEvents },
-          analysisText,
-          teacherAction,
-          this.llmProvider,
-          callContext
-            ? {
-                targetOnly: true,
-                targetStudentId: callContext.targetStudentId
-              }
-            : undefined
-        );
+
+        // AGENT_RUNTIME=python 时，本轮「谁回答 / 说什么 / 触发什么事件 / 观察提示」
+        // 交给 Python LangGraph 课堂运行时；失败则回退到 Node 原有链。
+        let orchestration: ClassroomOrchestrationPlan | undefined;
+        let reactionResult: Awaited<ReturnType<typeof generateStudentReactions>> | undefined;
+
+        if (isPythonAgentRuntime()) {
+          try {
+            const pythonTurn = await runPythonClassroomTurn({
+              state: { ...state, events: handledEvents },
+              teacherText: visibleText,
+              action: teacherAction,
+              targetStudentId: callContext?.targetStudentId
+            });
+            const pythonOrchestration = pythonPlanToOrchestration(pythonTurn);
+            if (pythonOrchestration) {
+              orchestration = pythonOrchestration;
+              reactionResult = applyAgentReactions(
+                { ...state, events: handledEvents },
+                teacherAction,
+                pythonTurn.reactions
+              );
+            }
+          } catch (error) {
+            console.warn(
+              "[classroom-agents] Python 课堂运行时失败，回退 Node 课堂链:",
+              error instanceof Error ? error.message : error
+            );
+          }
+        }
+
+        if (!reactionResult) {
+          // 调度智能体：LLM 通过工具调用决定本轮谁回答、是否触发事件、给什么提示；
+          // 未配置模型或调用失败时 orchestration 为空，完全回退到原有规则链。
+          if (this.llmProvider.mode === "llm") {
+            try {
+              orchestration = await planClassroomTurnWithAgent({
+                state: { ...state, events: handledEvents },
+                teacherText: visibleText,
+                action: teacherAction,
+                targetStudentId: callContext?.targetStudentId,
+                openEventTypes: handledEvents
+                  .filter((event) => !event.handled)
+                  .map((event) => event.type)
+              });
+            } catch (error) {
+              console.warn(
+                "[classroom-agents] 调度智能体失败，回退规则调度:",
+                error instanceof Error ? error.message : error
+              );
+            }
+          }
+
+          reactionResult = await generateStudentReactions(
+            { ...state, events: handledEvents },
+            analysisText,
+            teacherAction,
+            this.llmProvider,
+            callContext
+              ? {
+                  targetOnly: true,
+                  targetStudentId: callContext.targetStudentId
+                }
+              : orchestration?.responderIds.length
+                ? { responderIds: orchestration.responderIds }
+                : undefined
+          );
+        }
         const intermediateState = {
           ...state,
           events: handledEvents,
           students: reactionResult.students,
           metrics: reactionResult.metrics
         };
-        const newEvents = triggerClassroomEvents({
+        const ruleEvents = triggerClassroomEvents({
           state: intermediateState,
           action: teacherAction,
           reactions: reactionResult.reactions,
           metrics: reactionResult.metrics
         });
-        const observerTips = generateObserverTips({
+        const agentEvents = (orchestration?.events || [])
+          .filter(
+            (event) =>
+              !ruleEvents.some((item) => item.type === event.type) &&
+              !handledEvents.some((item) => !item.handled && item.type === event.type)
+          )
+          .map((event) => ({
+            id: `evt_${randomUUID()}`,
+            type: event.type,
+            description: event.description,
+            severity: CLASSROOM_EVENT_SEVERITY[event.type],
+            handled: false,
+            timestamp: Date.now(),
+            sourceAgent: "课堂事件Agent" as const
+          }));
+        const newEvents = [...ruleEvents, ...agentEvents];
+        const ruleObserverTips = generateObserverTips({
           state: {
             ...intermediateState,
             events: [...handledEvents, ...newEvents]
@@ -117,6 +207,9 @@ export class ClassroomService {
           reactions: reactionResult.reactions,
           newEvents
         });
+        const observerTips = orchestration?.observerTips.length
+          ? orchestration.observerTips.slice(0, 2)
+          : ruleObserverTips;
         const timeline = [
           ...state.timeline,
           createTimelineItem({
@@ -209,7 +302,20 @@ export class ClassroomService {
             })),
             agentRunStats: classroomState.agentRunStats,
             studentMemoryTimelineCount: classroomState.studentMemoryTimeline.length,
-            metrics: classroomState.metrics
+            metrics: classroomState.metrics,
+            orchestrator: orchestration
+              ? {
+                  mode: "agent",
+                  provider: orchestration.provider,
+                  model: orchestration.model,
+                  stoppedBy: orchestration.stoppedBy,
+                  toolCallCount: orchestration.toolCallCount,
+                  responderIds: orchestration.responderIds,
+                  eventTypes: orchestration.events.map((event) => event.type),
+                  observerTipCount: orchestration.observerTips.length,
+                  stepCount: orchestration.trace.length
+                }
+              : { mode: "rule" }
           }
         });
         recordClassroomMetricScores(observation, classroomState.metrics);
@@ -224,6 +330,10 @@ export class ClassroomService {
 
     if (!state) {
       throw new ClassroomServiceError(404, "虚拟课堂会话不存在，请重新生成课堂。");
+    }
+
+    if (state.control?.mode === "paused") {
+      throw new ClassroomServiceError(409, "课堂已暂停：请先点击继续课堂，再执行课堂操作。");
     }
 
     const targetStudent = request.targetStudentId
@@ -308,6 +418,130 @@ export class ClassroomService {
     return this.sessions.get(sessionId);
   }
 
+  listClassroomSessions() {
+    return this.sessions.list().map((state) => ({
+      sessionId: state.sessionId,
+      subject: state.subject,
+      grade: state.grade,
+      topic: state.topic,
+      classType: state.classType,
+      trainingGoal: state.trainingGoal,
+      stage: state.currentStage,
+      turnCount: state.turnCount,
+      studentCount: state.students.length,
+      status: state.control?.mode || "running",
+      updatedAt: state.updatedAt
+    }));
+  }
+
+  /**
+   * 训练者控制：暂停/继续模拟，或下达调控指令（steer）。
+   * 指令会写入课堂状态并注入后续调度智能体 / 学生 Agent 的提示词，下一次教师发言即生效。
+   */
+  controlClassroom(request: ClassroomControlRequest) {
+    const state = this.sessions.get(request.sessionId);
+
+    if (!state) {
+      throw new ClassroomServiceError(404, "虚拟课堂会话不存在，请重新生成课堂。");
+    }
+
+    const control = normalizeControlState(state.control);
+
+    if (request.action === "pause") {
+      if (control.mode === "paused") {
+        return { classroomState: state };
+      }
+      return {
+        classroomState: this.applyControl(state, {
+          ...control,
+          mode: "paused",
+          pausedAt: Date.now()
+        }, "训练者暂停了虚拟课堂模拟。", "control_pause")
+      };
+    }
+
+    if (request.action === "resume") {
+      if (control.mode === "running") {
+        return { classroomState: state };
+      }
+      const { pausedAt: _pausedAt, ...rest } = control;
+      return {
+        classroomState: this.applyControl(state, {
+          ...rest,
+          mode: "running"
+        }, "训练者继续了虚拟课堂模拟。", "control_resume")
+      };
+    }
+
+    if (request.action === "steer") {
+      const instruction = (request.instruction || "").trim();
+      if (!instruction) {
+        throw new ClassroomServiceError(400, "调控指令不能为空。");
+      }
+      if (instruction.length > MAX_STEER_INSTRUCTION_LENGTH) {
+        throw new ClassroomServiceError(
+          400,
+          `调控指令不能超过 ${MAX_STEER_INSTRUCTION_LENGTH} 字，请精简后再试。`
+        );
+      }
+      if (control.directives.length >= MAX_STEER_DIRECTIVES) {
+        throw new ClassroomServiceError(
+          400,
+          `最多保留 ${MAX_STEER_DIRECTIVES} 条调控指令，请先清除部分指令或重置。`
+        );
+      }
+      const directive = {
+        id: `steer_${randomUUID()}`,
+        instruction,
+        createdAt: Date.now()
+      };
+      return {
+        classroomState: this.applyControl(state, {
+          ...control,
+          directives: [...control.directives, directive]
+        }, `训练者下达调控指令：${instruction}`, "control_steer")
+      };
+    }
+
+    if (request.action === "clear_steer") {
+      if (control.directives.length === 0) {
+        return { classroomState: state };
+      }
+      return {
+        classroomState: this.applyControl(
+          state,
+          { ...control, directives: [] },
+          "训练者清除了全部调控指令。",
+          "control_clear_steer"
+        )
+      };
+    }
+
+    throw new ClassroomServiceError(400, "不支持的课堂控制操作。");
+  }
+
+  private applyControl(
+    state: ClassroomState,
+    control: ClassroomControlState,
+    notice: string,
+    eventType: string
+  ) {
+    const timeline = [
+      ...state.timeline,
+      createTimelineItem({
+        role: "system",
+        speaker: "训练控制",
+        content: notice,
+        eventType
+      })
+    ];
+    return this.sessions.update({
+      ...state,
+      control,
+      timeline
+    });
+  }
+
   markSaved(sessionId: string, conversationId: string) {
     const state = this.sessions.get(sessionId);
 
@@ -342,6 +576,12 @@ function normalizeRestoredClassroomState(input: unknown) {
 
   return {
     ...state,
+    students: state.students.map((student) => ({
+      ...student,
+      behaviorBlueprint:
+        student.behaviorBlueprint || defaultBehaviorBlueprint(student.type)
+    })),
+    control: normalizeControlState(state.control),
     topicKeywords: Array.isArray(state.topicKeywords) ? state.topicKeywords : [],
     commonMisconceptions: Array.isArray(state.commonMisconceptions)
       ? state.commonMisconceptions
@@ -367,6 +607,39 @@ export class ClassroomServiceError extends Error {
   ) {
     super(message);
   }
+}
+
+const MAX_STEER_DIRECTIVES = 5;
+const MAX_STEER_INSTRUCTION_LENGTH = 200;
+
+function normalizeControlState(value: unknown): ClassroomControlState {
+  const record =
+    value && typeof value === "object" ? (value as Record<string, unknown>) : undefined;
+  const mode = record?.mode === "paused" ? "paused" : "running";
+  const directives = Array.isArray(record?.directives)
+    ? record.directives
+        .filter(
+          (item): item is { id: string; instruction: string; createdAt?: number } =>
+            Boolean(
+              item &&
+                typeof item === "object" &&
+                typeof (item as Record<string, unknown>).instruction === "string"
+            )
+        )
+        .map((item) => ({
+          id: typeof item.id === "string" ? item.id : `steer_${randomUUID()}`,
+          instruction: item.instruction.trim().slice(0, MAX_STEER_INSTRUCTION_LENGTH),
+          createdAt: typeof item.createdAt === "number" ? item.createdAt : Date.now()
+        }))
+        .filter((item) => item.instruction.length > 0)
+        .slice(-MAX_STEER_DIRECTIVES)
+    : [];
+
+  return {
+    mode,
+    directives,
+    ...(typeof record?.pausedAt === "number" ? { pausedAt: record.pausedAt } : {})
+  };
 }
 
 function createTimelineItem(

@@ -8697,6 +8697,10 @@ button {
   font-weight: 680;
 }
 
+.evaluation-empty.evaluation-error {
+  color: #b45309;
+}
+
 .evaluation-dimensions,
 .growth-dimensions,
 .training-counts {
@@ -8729,6 +8733,25 @@ button {
   min-width: 4px;
   border-radius: inherit;
   background: linear-gradient(90deg, #73808d, #303945);
+}
+
+.dimension-item {
+  display: grid;
+  gap: 4px;
+}
+
+.dimension-evidence {
+  margin: 0 0 2px 73px;
+  color: #6a7684;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.evaluation-notes .evaluation-evaluator {
+  color: #7b8794;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .evaluation-notes {
@@ -11374,6 +11397,130 @@ button {
 
 .app-shell:has(.speak-workspace) .speak-coverage-list article:nth-child(5) {
   background: #EEDFD2;
+}
+
+/* 课堂调控面板：暂停/继续 + steer 指令 */
+.classroom-control-panel {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(245, 247, 249, 0.64)),
+    rgba(255, 255, 255, 0.62);
+  margin-top: 14px;
+}
+
+.classroom-control-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.classroom-control-head > div {
+  display: grid;
+  gap: 2px;
+}
+
+.classroom-control-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #1f2933;
+  font-size: 14px;
+}
+
+.classroom-control-head span {
+  color: #5c6b78;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.classroom-control-badge {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.classroom-control-badge.is-running {
+  color: #1d6b4f;
+  background: rgba(72, 187, 120, 0.16);
+}
+
+.classroom-control-badge.is-paused {
+  color: #8a4b12;
+  background: rgba(237, 137, 54, 0.18);
+}
+
+.classroom-control-actions,
+.classroom-control-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.classroom-control-form label {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 4px;
+  color: #5c6b78;
+  font-size: 12px;
+}
+
+.classroom-control-form input {
+  padding: 8px 10px;
+  border: 1px solid rgba(127, 140, 154, 0.32);
+  border-radius: 10px;
+  color: #1f2933;
+  background: rgba(255, 255, 255, 0.9);
+  font-size: 13px;
+}
+
+.classroom-control-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid rgba(58, 125, 108, 0.34);
+  border-radius: 10px;
+  color: #21493f;
+  background: rgba(236, 246, 242, 0.9);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.classroom-control-button.subtle {
+  color: #5c6b78;
+  border-color: rgba(127, 140, 154, 0.32);
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.classroom-control-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.classroom-control-directives {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 0 18px;
+  color: #2d4a5e;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.classroom-control-empty {
+  margin: 0;
+  color: #7a8794;
+  font-size: 12px;
 }
 
 /* 全局无阴影主题：所有板块统一纯白背景，去除全部投影（含挂载在 body 上的弹层）。 */

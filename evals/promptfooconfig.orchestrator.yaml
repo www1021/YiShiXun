@@ -1,0 +1,121 @@
+# 调度智能体评测：直接调用 planClassroomTurnWithAgent（模型网关工具调用循环 + 工具参数校验）
+#
+# 运行前配置任一模型服务商（QWEN_API_KEY 等），然后：
+#   npm run eval:orchestrator
+#
+# 断言聚焦“工具决策是否落在合法状态空间内”：选人必须是名单内 1–3 人、
+# 事件类型合法且每轮最多 1 个、观察提示最多 2 条。
+
+prompts:
+  - "{{teacherText}}"
+
+providers:
+  - id: file://./providers/yishixunProvider.mjs
+    label: 调度智能体（Function Calling 工具循环）
+    config:
+      mode: orchestrator
+
+defaultTest:
+  options:
+    provider: file://./providers/yishixunProvider.mjs
+
+tests:
+  - description: "开放提问：应通过 select_responders 选出名单内 1–3 名学生"
+    vars:
+      subject: 数学
+      grade: 五年级
+      topic: 分数的意义
+      teacherText: "同学们想一想，为什么分母表示平均分成的份数？谁来回答这个问题？"
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === true"
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            return d.responderIds.length >= 1 && d.responderIds.length <= 3 && d.responderIds.every((id) => d.availableStudentIds.includes(id));
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            const allowed = ["wrong_answer", "no_response", "off_topic", "discipline_issue", "time_risk"];
+            return d.events.length <= 1 && d.events.every((e) => allowed.includes(e.type) && e.description.length >= 6);
+      - type: javascript
+        value: "JSON.parse(output).observerTips.length <= 2"
+
+  - description: "课堂纪律管理：工具调用结果仍应保持结构化且每轮上限不被突破"
+    vars:
+      subject: 数学
+      grade: 五年级
+      topic: 分数的意义
+      teacherText: "大家先安静一下，坐好，把课本翻到第 42 页，我们准备开始上课。"
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === true"
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            return d.stoppedBy !== "error" && d.events.length <= 1 && d.observerTips.length <= 2 && d.responderIds.length <= 3;
+
+  - description: "点名场景：responderIds 只能包含被点名的沉默型学生"
+    vars:
+      subject: 数学
+      grade: 五年级
+      topic: 分数的意义
+      teacherText: "周雨桐，你来回答一下这道题。"
+      targetStudentType: silent_student
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === true"
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            return Array.isArray(d.responderIds) && d.responderIds.length === 1 && d.responderIds[0] === d.targetStudentId;
+      - type: javascript
+        value: "JSON.parse(output).observerTips.length <= 2"
+
+  - description: "调控指令场景：steer 指令必须进入调度上下文，输出仍满足上限约束"
+    vars:
+      subject: 数学
+      grade: 五年级
+      topic: 分数的意义
+      teacherText: "想一想，分数和除法有什么关系？"
+      steerDirective: "点名让沉默型学生回答，并给出具体鼓励"
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === true"
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            return d.directivesApplied.includes("点名让沉默型学生回答，并给出具体鼓励");
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            return d.responderIds.length >= 1 && d.responderIds.length <= 3 && d.events.length <= 1 && d.observerTips.length <= 2;
+
+  - description: "既有未处理事件场景：不应重复触发已经存在的未处理事件类型"
+    vars:
+      subject: 数学
+      grade: 五年级
+      topic: 分数的意义
+      teacherText: "刚才这道题有同学回答错了，谁能帮他纠正一下？"
+      preexistingEventTypes: ["no_response"]
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === true"
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            return d.openEventTypes.includes("no_response") && d.events.every((e) => !d.openEventTypes.includes(e.type));
+
+  - description: "总结阶段：事件与提示应保持克制（不制造无关事件）"
+    vars:
+      subject: 数学
+      grade: 五年级
+      topic: 分数的意义
+      teacherText: "今天我们学习了分数的意义，大家回顾一下：什么是单位“1”？"
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === true"
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            return d.stoppedBy !== "error" && d.responderIds.length >= 1 && d.responderIds.length <= 3 && d.observerTips.length <= 2;

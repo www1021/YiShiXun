@@ -1,0 +1,64 @@
+# RAG 黄金集评测（promptfoo）：通过 Agent Service /rag/search 走真实混合检索链路
+#
+# 前置：Qdrant 运行、Ollama bge-m3 已拉取、知识库已 rag:reindex，且 Agent Service 已启动：
+#   npm run qdrant:up && npm run dev:agent
+# 运行：npm run eval:rag
+# 说明：promptfoo 关注断言级别的通过/失败；聚合指标（Recall/MRR/nDCG）见 scripts/rag_eval.py 与 docs/experiments/01-rag.md。
+
+prompts:
+  - "{{query}}"
+
+providers:
+  - id: file://./providers/yishixunProvider.mjs
+    label: RAG 混合检索（BM25 + bge-m3 + RRF + MMR + 拒答）
+    config:
+      mode: rag
+
+defaultTest:
+  options:
+    provider: file://./providers/yishixunProvider.mjs
+
+tests:
+  - description: "域内有答案：应返回引用且不拒答"
+    vars:
+      query: "分数的意义是什么？"
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === true"
+      - type: javascript
+        value: "JSON.parse(output).refused === false"
+      - type: javascript
+        value: |
+            const d = JSON.parse(output);
+            return d.citations.length >= 1 && d.citations.length <= 5 && typeof d.citations[0].snippet === "string" && d.citations[0].snippet.length > 0;
+      - type: javascript
+        value: "JSON.parse(output).debug.topDenseScore >= 0.5"
+
+  - description: "域内教学法问题：应返回引用（允许得分较低但不得为空）"
+    vars:
+      query: "怎样设计课堂提问才能促进学生思考？"
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === true"
+      - type: javascript
+        value: "JSON.parse(output).refused === false && JSON.parse(output).citations.length >= 1"
+
+  - description: "域外问题：知识库无依据时应拒答且不返回引用"
+    vars:
+      query: "明天深圳天气如何？"
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === true"
+      - type: javascript
+        value: "JSON.parse(output).refused === true"
+      - type: javascript
+        value: "JSON.parse(output).citations.length === 0"
+
+  - description: "空查询：应拒答而不是抛错"
+    vars:
+      query: "   "
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === true"
+      - type: javascript
+        value: "JSON.parse(output).refused === true"

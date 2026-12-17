@@ -3,6 +3,7 @@ import type {
   ClassroomArtifact,
   ClassroomCitation,
   ClassroomConfig,
+  ClassroomControlAction,
   ClassroomReport,
   ClassroomSpeakResponse,
   ClassroomState
@@ -68,6 +69,23 @@ export async function sendClassroomAction({
     targetStudentId,
     teacherText
   });
+}
+
+export async function sendClassroomControl({
+  sessionId,
+  action,
+  instruction
+}: {
+  sessionId: string;
+  action: ClassroomControlAction;
+  instruction?: string;
+}) {
+  const payload = await postJson<{ classroomState: ClassroomState }>(
+    "/api/classroom/control",
+    { sessionId, action, instruction }
+  );
+
+  return payload;
 }
 
 export async function requestClassroomReport(sessionId: string) {

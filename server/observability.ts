@@ -65,6 +65,11 @@ export function isObservabilityEnabled() {
   return langfuseEnabled && Boolean(langfuseClient && otelSdk);
 }
 
+/** 供 Prompt 管理复用同一个 Langfuse 客户端（未启用时返回 undefined） */
+export function getLangfuseClient() {
+  return isObservabilityEnabled() ? langfuseClient : undefined;
+}
+
 export function observeOperation<T>(
   name: string,
   attributes: LangfuseSpanAttributes,

@@ -1,0 +1,45 @@
+# 工具调用稳定性评测（promptfoo）：走生产 runToolAgent（JSON Schema 校验 + 自纠 + 步数上限）
+#
+# 前置：配置任一模型服务商（QWEN_API_KEY 等）或本地 OLLAMA_BASE_URL。
+# 运行：npm run eval:tool
+# 断言聚焦：必须调用 calculator 工具、参数合法、最终答案正确、工具步无错误。
+
+prompts:
+  - "{{toolPrompt}}"
+
+providers:
+  - id: file://./providers/yishixunProvider.mjs
+    label: 工具调用循环（runToolAgent）
+    config:
+      mode: tool
+
+defaultTest:
+  options:
+    provider: file://./providers/yishixunProvider.mjs
+
+tests:
+  - description: "大数乘法：必须调用 calculator 工具并给出正确结果"
+    vars:
+      toolPrompt: "请用 calculator 工具计算 12345 * 6789 的结果，只给出最终数值。"
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === true"
+      - type: javascript
+        value: "JSON.parse(output).toolCallCount >= 1"
+      - type: javascript
+        value: "JSON.parse(output).toolSteps.some((s) => s.ok === true && s.toolName === 'calculator')"
+      - type: javascript
+        value: "JSON.parse(output).finalText.includes('83810205')"
+
+  - description: "混合运算：工具结果应被模型正确引用"
+    vars:
+      toolPrompt: "请用 calculator 工具计算 (125 - 17) * 6 的结果，并简要说明计算式。"
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).ok === true"
+      - type: javascript
+        value: "JSON.parse(output).toolCallCount >= 1"
+      - type: javascript
+        value: "JSON.parse(output).finalText.includes('648')"
+      - type: javascript
+        value: "JSON.parse(output).toolSteps.every((s) => s.ok === true)"

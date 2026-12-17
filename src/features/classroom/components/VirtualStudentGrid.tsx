@@ -22,6 +22,21 @@ const statusLabels: Record<StudentStatus, string> = {
   distracted: "分心"
 };
 
+function interruptPolicyLabel(
+  policy: NonNullable<StudentAgent["behaviorBlueprint"]>["interruptPolicy"]
+) {
+  if (policy === "only_when_called") {
+    return "被点名才回应";
+  }
+  if (policy === "when_question_matches") {
+    return "问题契合时主动回应";
+  }
+  if (policy === "rarely") {
+    return "很少主动发言";
+  }
+  return "容易主动插话";
+}
+
 export function VirtualStudentGrid({ students }: VirtualStudentGridProps) {
   const [profileStudentId, setProfileStudentId] = useState<string>();
   const profileStudent = students.find((student) => student.id === profileStudentId);
@@ -85,6 +100,26 @@ export function VirtualStudentGrid({ students }: VirtualStudentGridProps) {
               <dt>误区</dt>
               <dd>{profileStudent.misconception}</dd>
             </div>
+            {profileStudent.behaviorBlueprint ? (
+              <>
+                <div>
+                  <dt>目标</dt>
+                  <dd>{profileStudent.behaviorBlueprint.goal}</dd>
+                </div>
+                <div>
+                  <dt>触发</dt>
+                  <dd>{profileStudent.behaviorBlueprint.triggers.join("、")}</dd>
+                </div>
+                <div>
+                  <dt>风格</dt>
+                  <dd>{profileStudent.behaviorBlueprint.responseStyle}</dd>
+                </div>
+                <div>
+                  <dt>发言</dt>
+                  <dd>{interruptPolicyLabel(profileStudent.behaviorBlueprint.interruptPolicy)}</dd>
+                </div>
+              </>
+            ) : null}
           </dl>
           <div className="student-profile-memory" aria-label={`${profileStudent.name} 最近互动记忆`}>
             <strong>最近互动</strong>

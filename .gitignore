@@ -4,6 +4,8 @@ dist/
 .npm-cache/
 generated/
 data/
+# 实验原始结果需要入库（其余 data/ 仍忽略）
+!docs/experiments/data/
 .env
 .env.local
 

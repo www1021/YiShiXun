@@ -48,9 +48,9 @@
 | 能力 | 实现 | 关键结果（如实记录） |
 |---|---|---|
 | RAG 2.0 | 清洗（零宽字符/页码/页眉页脚/SimHash 近重复）→ 结构感知父子切片（1200/400，句级 15% overlap，表格独立）→ bge-m3 → Qdrant + SQLite FTS5 混合检索（BM25/dense 并行 → RRF k=60 → 拒答阈值 → MMR）→ citations | 24 条中文黄金集：Recall@3 88.9%→**100%**、Recall@5 94.4%→**100%**、MRR@5 0.817→**0.907**、nDCG@5 0.849→**0.931**、无答案拒答 16.7%→**100%**、误拒 0%；平均延迟 0.15ms→49.9ms（本地 bge-m3） |
-| 课堂多智能体（LangGraph） | 回合子图 `retrieve → orchestrate → Send 并行 student_actor ×N → observer`；线程图 `interrupt/resume` + `AsyncSqliteSaver`（thread_id=sessionId）；暂停/继续/steer 注入提示词；LLM 失败确定性回退；输出白名单清洗 | pytest 课堂 7 例 + Node 契约 5 例全绿（并行、pause/steer/clear、上限、回退、plan 清洗、点名覆盖、checkpoint 重启恢复、服务不可达回退）；真实本地 qwen2.5:7b 冒烟 1 轮 **14.1s**，`partial_answer`、`generationMode=llm`、`validationPassed=true` |
-| 长期记忆 + 摘要 | LangGraph `AsyncSqliteStore`（按 `student_type` 命名空间）；每轮确定性写入表现记忆，置信度过滤/去重/容量淘汰；按类型召回 top-k 注入学生提示词；每 4 轮增量摘要注入调度提示词，失败确定性回退；可查/可删/可清空 | pytest 记忆 7 例 + HTTP 端到端 1 例全绿；**未做真实模型记忆开/关 A/B**（列为下一步） |
-| 备课工作流 | `retrieve → draft → critic →（低于阈值且轮次<上限）revise → critic`，带 trace 与 SSE 进度；Node `generate` 路径在 python 模式下接入并映射回现有 `LessonPlanDraft`，失败回退原链 | pytest 4 例 + Node 契约 3 例全绿（修订闭环/免修订/模板回退/SSE）；**真实模型单次 vs 反思闭环对比未跑**（列为下一步） |
+| 课堂多智能体（LangGraph） | 回合子图 `retrieve → orchestrate → Send 并行 student_actor ×N → observer`；线程图 `interrupt/resume` + `AsyncSqliteSaver`（thread_id=sessionId）；暂停/继续/steer 注入提示词；LLM 失败确定性回退；输出白名单清洗 | pytest 课堂 7 例 + Node 契约 5 例全绿（并行、pause/steer/clear、上限、回退、plan 清洗、点名覆盖、checkpoint 重启恢复、服务不可达回退）；真实模型 A/B（3 轮同题脚本，qwen2.5:7b，node vs python）：node 均轮 19.7s / 9 条回应（8 LLM + 1 规则），python 修复后 11.6s / 6 条全 LLM；盲评 node 2:1 python（n=3 仅作弱信号；首轮曾暴露 python 调度只选 1 人且内容带姓名前缀，修提示词与清洗后覆盖多类型学生） |
+| 长期记忆 + 摘要 | LangGraph `AsyncSqliteStore`（按 `student_type` 命名空间）；每轮确定性写入表现记忆，置信度过滤/去重/容量淘汰；按类型召回 top-k 注入学生提示词；每 4 轮增量摘要注入调度提示词，失败确定性回退；可查/可删/可清空 | pytest 记忆 7 例 + HTTP 端到端 1 例全绿；真实模型记忆开/关 A/B（3 轮点名脚本）：盲评 2:1 偏向开记忆、平均延迟无显著差异（5.59s vs 5.74s）、注入 3/3 轮；n=3 弱信号，不宣称稳定收益 |
+| 备课工作流 | `retrieve → draft → critic →（低于阈值且轮次<上限）revise → critic`，带 trace 与 SSE 进度；Node `generate` 路径在 python 模式下接入并映射回现有 `LessonPlanDraft`，失败回退原链 | pytest 4 例 + Node 契约 3 例全绿（修订闭环/免修订/模板回退/SSE）；真实模型 A/B（3 课题，qwen2.5:7b）：默认阈值 80 时 7B 评委打分 80–85 从不触发修订；阈值调到 85 触发 3/3 修订，平均 4 次调用 102.5s vs 单次 35.0s，盲评单次 2:1 闭环（均分 86.7 vs 85.0）→ **未验证出质量提升，保留默认阈值并如实记录** |
 | MCP Client | Python 官方 `mcp` SDK `Client(url)` 连接 Node `/mcp`，提供 `/agent/mcp/tools` 与 `/agent/mcp/call` | 真实联调：列出 Node 7 个工具并成功调用 `list_classroom_sessions`；`MCP_NODE_INTEGRATION=1` 时可复现 |
 
 ```bash
@@ -74,6 +74,13 @@ MCP_NODE_INTEGRATION=1 uv run --directory agent-service pytest tests/test_mcp_cl
 npm run eval:validate
 npm run eval:rag                      # 需先启动 Qdrant + Ollama + Agent Service
 uv run --directory agent-service python scripts/rag_eval.py   # 黄金集聚合指标
+
+# 真实模型 A/B（需 Ollama；原始数据与结论见 docs/experiments/）
+# 课堂：分别以 AGENT_RUNTIME=node / python 启动 Node 服务后各跑一次
+npx tsx scripts/experiments/classroom_ab.ts
+uv run --directory agent-service python scripts/classroom_judge.py   # 两次课堂记录盲评
+uv run --directory agent-service python scripts/lesson_ab.py         # 备课单次 vs 反思闭环
+uv run --directory agent-service python scripts/memory_ab.py         # 记忆开 vs 关
 ```
 
 ```bash
@@ -112,8 +119,9 @@ server/       后端服务（Express + TypeScript）
 server/ai/    模型网关、工具调用循环、LLM 评委、规则预检、Prompt 管理、用量/轨迹存储
 server/mcp/   MCP Server（虚拟课堂与知识检索工具）
 agent-service/ Python Agent Service（FastAPI + LangGraph + RAG/Qdrant + 记忆 + 工作流 + MCP Client，含 pytest/ruff/scripts）
+scripts/experiments/  课堂 A/B 脚本（真实模型，HTTP 调 Node BFF）
 evals/        promptfoo 四套评测配置、自定义 provider、RAG 黄金集（评测复用生产代码）
-docs/         设计文档（architecture.md / interview-notes.md / experiments/* 复盘）
+docs/         设计文档（architecture.md / interview-notes.md / experiments/* 复盘与 data/ 原始结果）
 docker-compose.yml  Qdrant 向量库编排
 data/         本地数据库目录（运行时自动生成，不入库）
 generated/    训练成果导出目录（运行时自动生成，不入库）

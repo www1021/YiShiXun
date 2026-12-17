@@ -20,6 +20,15 @@ export const mockLlmProvider: LlmProvider = {
   }
 };
 
+/**
+ * 课堂链路的 LLM 超时。默认保留原有短超时（云端模型响应快）；
+ * 本地 Ollama 等较慢模型可通过 CLASSROOM_LLM_TIMEOUT_MS 统一放大。
+ */
+export function classroomLlmTimeoutMs(fallbackMs: number): number {
+  const configured = Number(process.env.CLASSROOM_LLM_TIMEOUT_MS || "");
+  return Number.isFinite(configured) && configured > 0 ? configured : fallbackMs;
+}
+
 export function createClassroomLlmProvider(): LlmProvider {
   if (!hasConfiguredChatProvider()) {
     return mockLlmProvider;
@@ -64,7 +73,7 @@ async function runClassroomModel(
       }
     ],
     enableThinking: false,
-    timeoutMs: options.timeoutMs ?? 8000,
+    timeoutMs: options.timeoutMs ?? classroomLlmTimeoutMs(8000),
     maxTokens: 1024
   });
 

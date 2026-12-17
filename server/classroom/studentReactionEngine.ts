@@ -9,7 +9,7 @@ import type {
   StudentReaction,
   TeacherActionAnalysis
 } from "./classroomTypes.js";
-import type { LlmProvider } from "./llmProvider.js";
+import { classroomLlmTimeoutMs, type LlmProvider } from "./llmProvider.js";
 
 type ReactionResult = {
   students: StudentAgent[];
@@ -520,7 +520,7 @@ async function enhanceStudentResponsesWithLlm({
             fallbackContent,
             previousIssues: validationIssues
           }),
-          { timeoutMs: 4500 }
+          { timeoutMs: classroomLlmTimeoutMs(4500) }
         );
         const parsed = parseGeneratedStudentAnswer(raw);
         const validation = validateStudentAnswer(parsed, {

@@ -215,6 +215,12 @@ def sanitize_student_answer(
     issues: list[str] = []
     content = raw.get("content")
     content = content.strip() if isinstance(content, str) else ""
+    # 模型偶尔会带“学生姓名：”前缀，时间线里已有说话人，去掉更自然
+    student_name = str(student.get("name") or "").strip()
+    if student_name and content.startswith(student_name):
+        stripped = content[len(student_name):].lstrip()
+        if stripped[:1] in (":", "："):
+            content = stripped[1:].lstrip()
     if len(content) < 4:
         issues.append("回答内容为空或过短")
     if len(content) > 220:

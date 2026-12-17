@@ -1,0 +1,44 @@
+{
+  "generatedAt": "2026-12-17T05:19:44.334256+00:00",
+  "model": "qwen2.5:7b",
+  "judgeNote": "同一本地模型盲评，存在自评偏好，仅作参考信号",
+  "turns": [
+    {
+      "turn": 1,
+      "teacherText": "同学们，把一个蛋糕平均分成4份，每份是这个蛋糕的几分之几？",
+      "judge": {
+        "winner": "node",
+        "reason": "A组回应更准确且贴合角色",
+        "swapped": false
+      }
+    },
+    {
+      "turn": 2,
+      "teacherText": "谁能说说分数表示什么？把一个整体平均分成几份，取其中几份，可以用分数怎么表示？",
+      "judge": {
+        "winner": "python",
+        "reason": "A组回应更贴合角色，不跑题且有深度",
+        "swapped": true
+      }
+    },
+    {
+      "turn": 3,
+      "teacherText": "如果把一个圆平均分成8份，取其中3份，用分数怎么表示？为什么？",
+      "judge": {
+        "winner": "node",
+        "reason": "A组回应贴合角色，正确且具体；B组偏离主题，含糊不清。",
+        "swapped": false
+      }
+    }
+  ],
+  "summary": {
+    "turns": 3,
+    "wins": {
+      "node": 2,
+      "python": 1,
+      "tie": 0,
+      "unknown": 0,
+      "error": 0
+    }
+  }
+}

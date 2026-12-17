@@ -176,5 +176,5 @@ npm run eval:validate
 
 - **Lesson workflow** 仅接入 Node 的 `generate` 路径，`refine` 与流式教案接口仍走 Node 链；Python 自带 `/agent/lesson/draft/stream` SSE，可作为后端能力独立演示。
 - **长期记忆召回** 目前是关键词重叠（零 embedding 成本、可解释），未接向量召回；`MemoryStore.search` 可扩展 embedder。
-- **真实评测缺口**：课堂与备课的真实模型 A/B（node vs python、单次 vs 反思闭环、记忆开 vs 关）尚未系统跑；现有数字来自黄金集（RAG）、mock 单测与 1 轮真实冒烟，文档中已如实标注。
+- **真实 A/B 已跑但样本小**（2026-12-17，本地 qwen2.5:7b，详见 `docs/experiments/` 与 `docs/experiments/data/`）：课堂 node vs python（3 轮，盲评 node 2:1；python 均轮 11.6s vs 19.7s；首轮暴露并修复 python 调度只选 1 人的缺陷）；备课单次 vs 反思闭环（3 课题，默认阈值 80 时 0/3 触发修订，阈值 85 触发 3/3 但盲评单次 2:1、耗时约 3 倍，未验证出质量提升）；记忆开/关（3 轮，盲评 2:1、延迟无显著差异）。均为 n=3 单次运行 + 同模型盲评，只作方向性信号；下一步扩样本并用独立评委复核。
 - **不做**：全量 Python 重写、前端重做、同时引入多个向量库、为凑关键词堆砌组件。

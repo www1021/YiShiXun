@@ -1,0 +1,215 @@
+{
+  "generatedAt": "2026-12-17T05:02:28.839Z",
+  "runtime": "python",
+  "baseUrl": "http://127.0.0.1:8787",
+  "scenario": {
+    "config": {
+      "subject": "数学",
+      "grade": "小学三年级",
+      "topic": "分数的初步认识",
+      "classType": "普通班",
+      "trainingGoal": "提问训练",
+      "difficulty": "普通"
+    },
+    "utterances": [
+      "同学们，把一个蛋糕平均分成4份，每份是这个蛋糕的几分之几？",
+      "谁能说说分数表示什么？把一个整体平均分成几份，取其中几份，可以用分数怎么表示？",
+      "如果把一个圆平均分成8份，取其中3份，用分数怎么表示？为什么？"
+    ]
+  },
+  "sessionId": "2b72fe65-7744-4343-9109-a678c07d4489",
+  "model": "qwen2.5:7b",
+  "turns": [
+    {
+      "index": 1,
+      "teacherText": "同学们，把一个蛋糕平均分成4份，每份是这个蛋糕的几分之几？",
+      "durationMs": 10549,
+      "actionType": "question",
+      "reactions": [
+        {
+          "studentId": "26ee0dcd-7033-43c5-a61d-5f0131b01a7b",
+          "studentName": "陈思远",
+          "studentType": "weak_student",
+          "content": "我不太确定，是不是四分之一？",
+          "eventType": "partial_answer",
+          "answerQuality": "partial",
+          "questionKind": "concept",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "平均分",
+            "几分之几"
+          ],
+          "agentReason": "学生尝试给出答案但不确定，符合基础薄弱的特点。",
+          "triggeredBy": "教师提问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        },
+        {
+          "studentId": "5453789c-b67f-4461-9cf0-5f78d368eb63",
+          "studentName": "周雨桐",
+          "studentType": "silent_student",
+          "content": "我不太确定，看看其他同学怎么说。",
+          "eventType": "partial_answer",
+          "answerQuality": "partial",
+          "questionKind": "concept",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "平均分",
+            "几分之几"
+          ],
+          "agentReason": "周雨桐担心答错，选择先观察其他同学的回答。",
+          "triggeredBy": "教师提问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        }
+      ],
+      "observerTips": [
+        "关注陈思远和周雨桐的反应，适时引导他们参与讨论。"
+      ],
+      "newEvents": []
+    },
+    {
+      "index": 2,
+      "teacherText": "谁能说说分数表示什么？把一个整体平均分成几份，取其中几份，可以用分数怎么表示？",
+      "durationMs": 13345,
+      "actionType": "question",
+      "reactions": [
+        {
+          "studentId": "d64fc8c2-fd2a-42dc-842b-4f8382d9c080",
+          "studentName": "林一诺",
+          "studentType": "top_student",
+          "content": "分数表示的是整体分成几份后，其中的一部分。比如一个苹果分成两半，拿走一半，就是1/2。老师，您是想让我们自己举例子吗？",
+          "eventType": "active_answer",
+          "answerQuality": "correct",
+          "questionKind": "concept",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "整体",
+            "平均分",
+            "取其中几份"
+          ],
+          "agentReason": "回答准确地解释了分数的概念，并且提出了进一步互动的问题，符合学生画像和行为蓝图。",
+          "triggeredBy": "教师提问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        },
+        {
+          "studentId": "6f1d300d-55ba-4e3d-bb00-845d06fe8b02",
+          "studentName": "王子涵",
+          "studentType": "naughty_student",
+          "content": "这个圆分成8份，取3份就是八分之三，对吧？那我可以画个小猫在上面吧？",
+          "eventType": "off_topic",
+          "answerQuality": "off_topic",
+          "questionKind": "concept",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "整体",
+            "平均分",
+            "取其中几份"
+          ],
+          "agentReason": "王子涵容易把课堂任务转成个人兴趣话题，把分数表示法和绘画联系起来。",
+          "triggeredBy": "教师提问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        }
+      ],
+      "observerTips": [
+        "关注林一诺是否能准确解释分数的概念，王子涵是否有插话的倾向。"
+      ],
+      "newEvents": [
+        "off_topic",
+        "discipline_issue"
+      ]
+    },
+    {
+      "index": 3,
+      "teacherText": "如果把一个圆平均分成8份，取其中3份，用分数怎么表示？为什么？",
+      "durationMs": 11000,
+      "actionType": "follow_up",
+      "reactions": [
+        {
+          "studentId": "5453789c-b67f-4461-9cf0-5f78d368eb63",
+          "studentName": "周雨桐",
+          "studentType": "silent_student",
+          "content": "我不太确定，看看其他同学怎么说。",
+          "eventType": "partial_answer",
+          "answerQuality": "partial",
+          "questionKind": "reason",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "平均分",
+            "取其中3份",
+            "用分数怎么表示"
+          ],
+          "agentReason": "学生担心答错，选择沉默并观察其他同学的回答。",
+          "triggeredBy": "教师追问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        },
+        {
+          "studentId": "96dd87e7-09d1-47e5-8993-ea5a69b13a47",
+          "studentName": "赵明轩",
+          "studentType": "misunderstanding_student",
+          "content": "那个应该是八分之三吧，对不对老师？",
+          "eventType": "wrong_answer",
+          "answerQuality": "misconception",
+          "questionKind": "reason",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "平均分",
+            "取其中3份",
+            "用分数怎么表示"
+          ],
+          "agentReason": "学生肯定地说出正确答案，但没有解释清楚为什么，容易暴露矛盾",
+          "triggeredBy": "教师追问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        }
+      ],
+      "observerTips": [
+        "观察周雨桐是否能准确回答问题，注意赵明轩是否有插话倾向"
+      ],
+      "newEvents": [
+        "wrong_answer",
+        "time_risk"
+      ]
+    }
+  ],
+  "summary": {
+    "turns": 3,
+    "totalDurationMs": 34894,
+    "avgTurnDurationMs": 11631,
+    "reactionCount": 6,
+    "llmReactionCount": 6,
+    "llmReactionRate": 1,
+    "ruleReactionCount": 0,
+    "fallbackReactionCount": 0,
+    "validationChecked": 6,
+    "validationPassedRate": 1,
+    "qualityDistribution": {
+      "partial": 3,
+      "correct": 1,
+      "off_topic": 1,
+      "misconception": 1
+    },
+    "eventsTriggered": [
+      "off_topic",
+      "discipline_issue",
+      "wrong_answer",
+      "time_risk"
+    ],
+    "observerTipCount": 3
+  }
+}

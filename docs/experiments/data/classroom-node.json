@@ -1,0 +1,271 @@
+{
+  "generatedAt": "2026-12-17T05:00:21.519Z",
+  "runtime": "node",
+  "baseUrl": "http://127.0.0.1:8787",
+  "scenario": {
+    "config": {
+      "subject": "数学",
+      "grade": "小学三年级",
+      "topic": "分数的初步认识",
+      "classType": "普通班",
+      "trainingGoal": "提问训练",
+      "difficulty": "普通"
+    },
+    "utterances": [
+      "同学们，把一个蛋糕平均分成4份，每份是这个蛋糕的几分之几？",
+      "谁能说说分数表示什么？把一个整体平均分成几份，取其中几份，可以用分数怎么表示？",
+      "如果把一个圆平均分成8份，取其中3份，用分数怎么表示？为什么？"
+    ]
+  },
+  "sessionId": "83b726be-1644-47ce-a578-babfe0ddcaeb",
+  "model": "qwen2.5:7b",
+  "turns": [
+    {
+      "index": 1,
+      "teacherText": "同学们，把一个蛋糕平均分成4份，每份是这个蛋糕的几分之几？",
+      "durationMs": 24123,
+      "actionType": "question",
+      "reactions": [
+        {
+          "studentId": "971b0bf8-8763-4283-9e56-ee4354b69e1d",
+          "studentName": "林一诺",
+          "studentType": "top_student",
+          "content": "老师，我们先确定好整体是整个蛋糕，再平均分成4份，这样每一份才是这个蛋糕的四分之一。",
+          "eventType": "active_answer",
+          "answerQuality": "correct",
+          "questionKind": "concept",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "平均分",
+            "几分之几"
+          ],
+          "agentReason": "为扩大本轮参与面，林一诺 围绕“分数的初步认识、分数、平均分、几分之几”给出较完整回答。；LLM 受控表达：林一诺迅速明确了整体概念，并正确解释了平均分成4份后的四分之一概念，回应紧扣课堂意图和知识点。",
+          "triggeredBy": "教师提问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        },
+        {
+          "studentId": "095dec23-2d9c-491d-a1fc-62ed9e8c7cff",
+          "studentName": "周雨桐",
+          "studentType": "silent_student",
+          "content": "老师，我觉得要先确定整体，再平均分成几份。",
+          "eventType": "partial_answer",
+          "answerQuality": "partial",
+          "questionKind": "concept",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "平均分",
+            "几分之几"
+          ],
+          "agentReason": "为扩大本轮参与面，周雨桐 抓住了“分数的初步认识、分数、平均分、几分之几”的一部分信息，仍可补充或澄清。；LLM 受控表达：基础薄弱学生抓住了部分关键词，但没有完整说明几分之几。",
+          "triggeredBy": "教师提问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        },
+        {
+          "studentId": "ec21aaca-011c-47bb-8622-79b0bb290f5f",
+          "studentName": "王子涵",
+          "studentType": "naughty_student",
+          "content": "老师，我觉得要先确定整体，然后再平均分成几份。",
+          "eventType": "partial_answer",
+          "answerQuality": "partial",
+          "questionKind": "concept",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "平均分",
+            "几分之几"
+          ],
+          "agentReason": "为扩大本轮参与面，王子涵 抓住了“分数的初步认识、分数、平均分、几分之几”的一部分信息，仍可补充或澄清。；LLM 受控表达：基础薄弱学生抓住了部分关键词，但没有完整说明几分之几。",
+          "triggeredBy": "教师提问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        }
+      ],
+      "observerTips": [],
+      "newEvents": []
+    },
+    {
+      "index": 2,
+      "teacherText": "谁能说说分数表示什么？把一个整体平均分成几份，取其中几份，可以用分数怎么表示？",
+      "durationMs": 18440,
+      "actionType": "question",
+      "reactions": [
+        {
+          "studentId": "971b0bf8-8763-4283-9e56-ee4354b69e1d",
+          "studentName": "林一诺",
+          "studentType": "top_student",
+          "content": "老师，我认为分数表示的是把一个整体平均分成若干份后，我们取其中的一部分。",
+          "eventType": "active_answer",
+          "answerQuality": "correct",
+          "questionKind": "concept",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "整体",
+            "平均分",
+            "取其中几份"
+          ],
+          "agentReason": "结合其前序发言状态，林一诺 围绕“分数的初步认识、分数、整体、平均分、取其中几份”给出较完整回答。；LLM 受控表达：回应完整贴合课堂意图，准确表达了分数的概念。",
+          "triggeredBy": "教师提问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        },
+        {
+          "studentId": "fd7b179d-b240-4189-88f8-383813b9c09c",
+          "studentName": "陈思远",
+          "studentType": "weak_student",
+          "content": "老师，我知道要确定整体，再平均分。但我不太确定怎样表示。",
+          "eventType": "partial_answer",
+          "answerQuality": "partial",
+          "questionKind": "concept",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "整体",
+            "平均分",
+            "取其中几份"
+          ],
+          "agentReason": "为扩大本轮参与面，陈思远 抓住了“分数的初步认识、分数、整体、平均分、取其中几份”的一部分信息，仍可补充或澄清。；LLM 受控表达：基础薄弱学生抓住了部分关键词，但没有完整说明几分之几。",
+          "triggeredBy": "教师提问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        },
+        {
+          "studentId": "095dec23-2d9c-491d-a1fc-62ed9e8c7cff",
+          "studentName": "周雨桐",
+          "studentType": "silent_student",
+          "content": "老师，我觉得要确定整体，再平均分成几份。",
+          "eventType": "partial_answer",
+          "answerQuality": "partial",
+          "questionKind": "concept",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "整体",
+            "平均分",
+            "取其中几份"
+          ],
+          "agentReason": "结合其前序发言状态，周雨桐 抓住了“分数的初步认识、分数、整体、平均分、取其中几份”的一部分信息，仍可补充或澄清。；LLM 受控表达：基础薄弱学生抓住了部分关键词，但没有完整说明几分之几。",
+          "triggeredBy": "教师提问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        }
+      ],
+      "observerTips": [
+        "关注陈思远的理解情况，适时给予帮助。"
+      ],
+      "newEvents": []
+    },
+    {
+      "index": 3,
+      "teacherText": "如果把一个圆平均分成8份，取其中3份，用分数怎么表示？为什么？",
+      "durationMs": 16469,
+      "actionType": "follow_up",
+      "reactions": [
+        {
+          "studentId": "971b0bf8-8763-4283-9e56-ee4354b69e1d",
+          "studentName": "林一诺",
+          "studentType": "top_student",
+          "content": "老师，我认为分数表示的是将圆平均分成8份，取其中的3份就是八分之三。",
+          "eventType": "active_answer",
+          "answerQuality": "correct",
+          "questionKind": "reason",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "平均分",
+            "取其中3份",
+            "用分数怎么表示"
+          ],
+          "agentReason": "结合其前序发言状态，林一诺 围绕“分数的初步认识、分数、平均分、取其中3份、用分数怎么表示”给出较完整回答。；LLM 受控表达：回应教师具体问法，完整说明了关键词，符合top_student的表达风格。",
+          "triggeredBy": "教师追问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        },
+        {
+          "studentId": "095dec23-2d9c-491d-a1fc-62ed9e8c7cff",
+          "studentName": "周雨桐",
+          "studentType": "silent_student",
+          "content": "老师，我觉得要先确定一个整体，再平均分成8份。",
+          "eventType": "partial_answer",
+          "answerQuality": "partial",
+          "questionKind": "reason",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "平均分",
+            "取其中3份",
+            "用分数怎么表示"
+          ],
+          "agentReason": "结合其前序发言状态，周雨桐 抓住了“分数的初步认识、分数、平均分、取其中3份、用分数怎么表示”的一部分信息，仍可补充或澄清。；LLM 受控表达：内向谨慎学生抓住了确定整体和平均分的关键点，但在表达上仍有模糊。",
+          "triggeredBy": "教师追问",
+          "generationMode": "llm",
+          "validationPassed": true,
+          "validationIssues": []
+        },
+        {
+          "studentId": "ec21aaca-011c-47bb-8622-79b0bb290f5f",
+          "studentName": "王子涵",
+          "studentType": "naughty_student",
+          "content": "老师，那分数考试是不是主要背公式？如果不考画图是不是就不用管整体了？",
+          "eventType": "off_topic",
+          "answerQuality": "off_topic",
+          "questionKind": "reason",
+          "topicKeywords": [
+            "分数的初步认识",
+            "分数",
+            "平均分",
+            "取其中3份",
+            "用分数怎么表示"
+          ],
+          "agentReason": "结合其前序发言状态，王子涵 将“分数的初步认识、分数、平均分、取其中3份、用分数怎么表示”轻微带离任务主线，需要教师收束。",
+          "triggeredBy": "教师追问",
+          "generationMode": "rule",
+          "validationPassed": true,
+          "scripted": true
+        }
+      ],
+      "observerTips": [
+        "关注周雨桐的参与，适时给予鼓励。"
+      ],
+      "newEvents": [
+        "off_topic",
+        "discipline_issue",
+        "time_risk"
+      ]
+    }
+  ],
+  "summary": {
+    "turns": 3,
+    "totalDurationMs": 59032,
+    "avgTurnDurationMs": 19677,
+    "reactionCount": 9,
+    "llmReactionCount": 8,
+    "llmReactionRate": 0.889,
+    "ruleReactionCount": 1,
+    "fallbackReactionCount": 0,
+    "validationChecked": 9,
+    "validationPassedRate": 1,
+    "qualityDistribution": {
+      "correct": 3,
+      "partial": 5,
+      "off_topic": 1
+    },
+    "eventsTriggered": [
+      "off_topic",
+      "discipline_issue",
+      "time_risk"
+    ],
+    "observerTipCount": 2
+  }
+}

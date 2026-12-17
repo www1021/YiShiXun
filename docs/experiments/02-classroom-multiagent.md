@@ -20,6 +20,7 @@
   - `server/classroom/pythonClassroomRuntime.ts`：Node `ClassroomState` → Python `stateSummary`；Python `plan/reactions` → Node `ClassroomOrchestrationPlan` / `StudentReaction`；trace 映射为 `AgentTraceStep`；
   - `classroomService.teacherSpeak` 在 python 模式下先走 Python，失败自动回退 Node 原链；`applyAgentReactions` 把外部反应落回学生记忆/状态/指标；
   - `/api/classroom/control` 与 MCP `control_classroom` 在 python 模式下同步到 Python 运行时；`AGENT_RUNTIME=node`（默认）完全走旧实现。
+- Node 课堂链路 LLM 超时改为可用 `CLASSROOM_LLM_TIMEOUT_MS` 统一放大（默认仍保留原短超时：学生回答 4.5s / 调度 6s / 观察 8s），便于用本地 Ollama 做真实 A/B。
 
 ## 验证与指标
 
@@ -33,6 +34,30 @@
 
 真实冒烟一轮的 trace 节点：`retrieve → orchestrate → student_actor ×1 → observer`；本轮模型返回的学生回答：“我把一个蛋糕分成4份，每份是1/4，这样对吗？”（weak_student，partial）。
 
+## 真实模型 A/B：Node 运行时 vs Python 运行时（2026-12-17）
+
+**设置**：同一份课堂脚本（小学数学三年级《分数的初步认识》，3 句教师提问），通过 HTTP 打给两种模式启动的 Node BFF（`AGENT_RUNTIME=node` / `python`），对话模型均为本地 Ollama `qwen2.5:7b`（`LLM_DEFAULT_PROVIDER=ollama` 走 OpenAI 兼容网关，`CLASSROOM_LLM_TIMEOUT_MS=60000`，`LLM_MAX_RETRIES=0`）。脚本 `scripts/experiments/classroom_ab.ts`，原始结果 `docs/experiments/data/classroom-{node,python}.json`，盲评脚本 `agent-service/scripts/classroom_judge.py`。
+
+**首轮暴露的问题（修复前）**：Python 运行时 3 轮都只选了 1 名学生，且连续选中同一位调皮学生（`naughty_student/off_topic`）或沉默学生（`silent_student`），回答内容还带“王子涵：”姓名前缀；Node 每轮 2–3 人、覆盖不同水平且回答切题。定位为 Python 调度提示词对“未被点名时选几人、如何轮换”的约束弱于 Node 的工具 schema 循环，且回答清洗未去姓名前缀。**修复**：`ORCHESTRATOR_SYSTEM` 明确“提问/追问通常选 2–3 人、覆盖不同水平、优先最近未发言者”，提示词补充“最近已发言学生”，`sanitize_student_answer` 剥离姓名前缀。
+
+| 指标（3 轮合计） | node | python（修复前 v0） | python（修复后） |
+|---|---|---|---|
+| 平均每轮耗时 | 19.7s | 7.8s | 11.6s |
+| 学生回应条数 | 9 | 3 | 6 |
+| LLM 生成回应占比 | 8/9 = 88.9%（1 条规则回退） | 3/3 = 100% | 6/6 = 100% |
+| 契约校验通过率 | 100% | 100% | 100% |
+| 回答质量分布 | correct 3 / partial 5 / off_topic 1 | off_topic 2 / silent 1 | partial 3 / correct 1 / off_topic 1 / misconception 1 |
+| 每轮回应人数 | 3 / 3 / 3 | 1 / 1 / 1 | 2 / 2 / 2 |
+| 盲评（同模型匿名对比，3 轮） | node 2 : python 1 | — | — |
+
+**原始数据**：`docs/experiments/data/classroom-python-v0.json`（修复前）、`classroom-node.json`、`classroom-python.json`、`classroom-judge.json`。
+
+**观察**：
+
+1. **真实 A/B 抓到了单测抓不到的问题**：mock 单测下调度“合法”就通过，真实 7B 模型却会只选 1 人并连续选中同一调皮学生；修提示词 + 清洗后覆盖了学优/薄弱/沉默/误解等不同类型学生，说明评测必须跑真实模型。
+2. **Python 运行时更快但参与面更小**：11.6s vs 19.7s 主要因为 Python 每轮选 2 人且无 Node 工具循环的额外步骤；Node 每轮 3 人、回答更切题，盲评 2:1 小胜（n=3，仅参考）。
+3. **修复后仍有 7B 质量问题**：沉默学生连续两轮给出相同回答（“我不太确定，看看其他同学怎么说。”），`naughty_student` 在追问轮提及下一问题内容；后续可在学生提示词加入“避免重复此前表述”，或换更大模型。
+
 ## 观察与结论
 
 1. **LangGraph 的 checkpoint + interrupt 与课堂“暂停/调控”语义天然对应**：控制状态只存一份（Python 线程 state），Node 侧只同步业务时间线，避免双写状态。
@@ -42,12 +67,12 @@
 
 ## 局限
 
-- 尚无与 Node 规则/手写编排链的**同题对比**（样本只有 1 轮真实冒烟 + mock 单测），不能声称“质量提升”；
-- 真实冒烟只覆盖 1 名学生回应的场景，未覆盖 3 人并行、长会话（>4 轮）摘要与跨会话记忆累积的真实模型表现；
-- 摘要与记忆抽取会额外增加本地模型调用（摘要每 4 轮一次；记忆抽取为确定性、无额外 LLM 调用）。
+- 真实 A/B 样本小：1 个课题 3 轮 × 单次运行，未固定随机种子/做多次重复，盲评由同一 7B 模型担任（存在自评与位置偏好，已奇偶轮交换 A/B），**只能作为方向性信号，不能下统计结论**；
+- 未在真实模型下覆盖 steer/点名/暂停恢复、>4 轮摘要与跨会话记忆累积（这些目前只有 mock 单测）；
+- 摘要每 4 轮会多一次 LLM 调用；记忆抽取为确定性、无额外 LLM 调用。
 
 ## 下一步
 
-- 用同一组课堂脚本分别跑 `AGENT_RUNTIME=node` 与 `python`，对比响应时长、事件命中、回答质量人工评分；
-- 将 promptfoo orchestrator 用例扩到 python 运行时（HTTP provider），并覆盖 steer/点名/未处理事件场景；
-- 在真实 3 人并行场景下测量本地模型并发收益。
+- 扩到 3–5 个课题 / 每课题重复 3 次，固定温度与种子，引入独立更强模型或人工 rubric 复核盲评；
+- 把 python 运行时接入 promptfoo HTTP provider，覆盖 steer/点名/未处理事件场景；
+- 修复沉默学生重复回答：学生提示词补充“不要重复上一轮原话”，必要时把最近发言更完整地注入学生提示词。

@@ -30,10 +30,11 @@ ACTION_LABELS = {
 ORCHESTRATOR_SYSTEM = """你是“易师训”虚拟课堂的调度智能体（课堂总导演）。
 你根据教师本轮发言、教师行为分析和学生行为蓝图，决定：本轮由哪些学生回应、是否触发课堂事件、给教师哪些观察提示。
 决策原则：
-1. 如果给出了被点名学生的 id，responderIds 只能包含该学生；否则选 1-3 名最符合行为蓝图触发条件的学生，避免总是同一批人。
-2. 训练者调控指令是最高优先级意图，必须落实到选择、事件或提示中。
-3. 宁可少触发事件，也不要制造与教师行为无关的事件；当前已有的未处理事件不要重复触发。
-4. 只输出一个 JSON 对象，禁止解释和 Markdown。
+1. 如果给出了被点名学生的 id，responderIds 只能包含该学生。
+2. 未被点名时：教师提问、追问或组织互动通常选 2-3 名学生，尽量覆盖不同水平（如学优生+中等生+基础薄弱生），优先最近尚未发言的学生；不要只选一名学生，也不要连续两轮选同一名学生。只有问候、控场、总结等场景才选 0-1 人。
+3. 训练者调控指令是最高优先级意图，必须落实到选择、事件或提示中。
+4. 宁可少触发事件，也不要制造与教师行为无关的事件；当前已有的未处理事件不要重复触发。
+5. 只输出一个 JSON 对象，禁止解释和 Markdown。
 JSON 结构：{"responderIds":["学生id"],"events":[{"type":"wrong_answer|no_response|off_topic|time_risk|discipline_issue","description":"不少于 8 字的事件描述"}],"observerTips":["给教师的观察提示"],"reason":"一句话说明调度理由"}"""
 
 SUMMARY_SYSTEM = """你是课堂记录员。请把之前摘要和新增课堂记录压缩成一段不超过 250 字的客观摘要，
@@ -93,6 +94,15 @@ def build_orchestrator_prompt(payload: dict[str, Any]) -> str:
             f"{item.get('speaker')}: {str(item.get('content') or '')[:60]}"
             for item in timeline[-6:]
         )
+        student_names = {str(student.get("name")) for student in students if student.get("name")}
+        spoken = [
+            str(item.get("speaker"))
+            for item in timeline[-6:]
+            if str(item.get("role")) == "student" and str(item.get("speaker")) in student_names
+        ]
+        unique_spoken = list(dict.fromkeys(spoken))
+        if unique_spoken:
+            lines.append(f"最近已发言学生：{'、'.join(unique_spoken)}")
         lines.append(f"最近对话：{recent}")
     if open_events:
         lines.append("当前未处理事件：" + "、".join(str(item.get("type")) for item in open_events))

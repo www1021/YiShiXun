@@ -2,6 +2,7 @@ import { hasConfiguredChatProvider } from "../ai/gateway.js";
 import { resolveSystemPrompt } from "../ai/prompts.js";
 import { recordAgentRun } from "../ai/agentRunStore.js";
 import { runToolAgent, type AgentTraceStep, type AgentTool } from "../ai/toolLoop.js";
+import { classroomLlmTimeoutMs } from "./llmProvider.js";
 import type {
   ClassroomEventType,
   ClassroomState,
@@ -214,7 +215,7 @@ export async function planClassroomTurnWithAgent(
       tools,
       maxSteps: input.maxSteps ?? 4,
       maxTokensPerStep: 800,
-      timeoutMsPerStep: input.timeoutMsPerStep ?? 6000
+      timeoutMsPerStep: input.timeoutMsPerStep ?? classroomLlmTimeoutMs(6000)
     });
 
     try {

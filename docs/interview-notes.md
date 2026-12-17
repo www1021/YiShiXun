@@ -22,14 +22,14 @@
 
 - `docs/experiments/01-rag.md`：RAG 黄金集对比表 + 阈值标定 + 误拒分析（24 条黄金集，Recall@5 94.4%→100%、拒答 16.7%→100%）；
 - `docs/experiments/02-classroom-multiagent.md`：课堂 LangGraph 图、pytest 单测 + 真实模型 A/B（node vs python，同题 3 轮脚本，均轮 19.7s→11.6s，盲评 2:1；过程里抓到 python 调度只选 1 人的真实缺陷并修掉），原始数据在 `docs/experiments/data/`；
-- `docs/experiments/03-lesson-workflow.md`：备课条件回环 + SSE + 真实模型三轮 A/B——阈值 80 时 7B 评委从不触发修订；阈值 85 触发 3/3 但盲评单次 2:1 闭环、耗时约 3 倍，**如实记录为未验证出质量提升**，因此保留保守默认；
+- `docs/experiments/03-lesson-workflow.md`：备课条件回环 + SSE + 真实模型 A/B——7B 自评时阈值 80 从不触发修订、阈值 85 盲评单次 2:1 闭环；扩到 5 课题 × 2 重复并换独立评委 `qwen2.5:14b` 后闭环 7:3 胜、均分 82.8→85.3，但耗时 3.1 倍、n=10 符号检验 p≈0.34 不显著，且评委 reason 有与分数不一致的样本 → 如实记录为“依赖评委的正向信号”，默认阈值保留 80；
 - `docs/experiments/04-memory.md`：记忆写入/去重/淘汰/召回设计 + 真实开/关 A/B（盲评 2:1、延迟无差异，n=3 弱信号）；
 - `docs/architecture.md`：mermaid 架构图 + 一轮课堂时序图 + 接口清单 + 运行方式；
 - 评测：`evals/` 四套 promptfoo 配置（judge / orchestrator 6 例 / rag / tool），均通过 `promptfoo validate`；`scripts/rag_eval.py`、`scripts/experiments/classroom_ab.ts`、`agent-service/scripts/{classroom_judge,lesson_ab,memory_ab}.py` 可复现全部指标。
 
 ## 4. 诚实边界（主动说，反而加分）
 
-- 真实模型 A/B 已跑，但样本都小（3 轮/3 课题、单次运行、本地 qwen2.5:7b 同模型盲评，未做显著性检验），只能当方向性信号：**课堂** node 小胜 python（2:1）且 python 更快（11.6s vs 19.7s）；**备课反思闭环**没有验证出质量提升（默认阈值 80 时 0/3 触发修订，阈值 85 时 3/3 触发但盲评单次 2:1 闭环、耗时约 3 倍）；**记忆**开/关盲评 2:1、延迟无差异。结论都如实写进实验文档，不宣称未验证的收益；
+- 真实模型 A/B 已跑，但样本仍小、未做显著性检验，只能当方向性信号：**课堂** node 小胜 python（2:1）且 python 更快（11.6s vs 19.7s，n=3）；**备课反思闭环**结论依赖评委——7B 自评时单次 2:1 胜，换独立 14B 评委后 5 课题 × 2 重复闭环 7:3 胜（82.8→85.3）但耗时 3.1 倍、p≈0.34 不显著，且评委理由有与分数矛盾的情况；**记忆**开/关盲评 2:1、延迟无差异（n=3）。结论都如实写进实验文档，不宣称未验证的收益；
 - 备课工作流只接入了 Node 的 `generate`（非流式），`refine`/流式教案仍走 Node 链；
 - 记忆召回是关键词而非向量；虚拟学生按 `student_type` 聚合而非个体；
 - 本地 7B 模型纯文本一轮约 0.6–0.65s/字（一轮课堂 8–20s），长会话摘要、真实 3 人并行与 20+ 轮对话未压测；

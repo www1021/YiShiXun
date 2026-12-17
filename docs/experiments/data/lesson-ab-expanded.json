@@ -1,0 +1,2135 @@
+{
+  "generatedAt": "2026-12-17T06:48:15.943508+00:00",
+  "model": "qwen2.5:7b",
+  "judgeModel": "qwen2.5:14b",
+  "config": {
+    "topics": 5,
+    "repeats": 2,
+    "maxRevisions": 1,
+    "qualityThreshold": 85.0,
+    "criticPrompt": "strict-evidence-v2"
+  },
+  "results": [
+    {
+      "topic": {
+        "id": "fraction",
+        "subject": "数学",
+        "grade": "小学三年级",
+        "topic": "分数的初步认识",
+        "duration": "1课时",
+        "studentProfile": "学生已认识整数和平均分，第一次接触分数，容易把分母和分子混淆。",
+        "textbookContext": "《义务教育数学课程标准（2022年版）》第二学段：结合具体情境初步认识分数，会读写简单的分数，能比较简单分数的大小。"
+      },
+      "single": {
+        "latencyMs": 35198.6,
+        "llmCalls": 1,
+        "source": "llm",
+        "error": null,
+        "draft": {
+          "title": "分数的初步认识",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "学生能够通过具体情境理解分数的意义。",
+                "学生能够正确读写简单的分数。",
+                "学生能够比较两个简单分数的大小。",
+                "学生能够在实际情境中应用分数的概念解决问题。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "重点：理解分数的意义，正确读写简单的分数。",
+                "难点：区分分子和分母，比较两个简单分数的大小。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经掌握了整数的概念和平均分配的基本方法，但对分数的概念较为陌生，容易混淆分子和分母。"
+            },
+            {
+              "heading": "教学过程",
+              "bullets": [
+                "{'heading': '导入新课（5分钟）', 'body': '教师通过展示一个实物（如苹果）并进行平均分配，引入分数的概念。', 'bullets': ['教师提问：如果要把这个苹果平均分给两个小朋友，每个小朋友分到多少？', '教师引导学生说出“一半”，并引入分数“1/2”']}",
+                "{'heading': '新知讲解（20分钟）', 'body': '教师通过具体的例子讲解分数的意义、读写方法及比较大小的方法。', 'bullets': ['教师讲解分数的意义：分数表示整体被分成若干等份，其中的一部分。', '教师讲解分数的读写方法：如1/2读作“二分之一”，并指导学生正确书写分数。', '教师讲解比较分数大小的方法：通过直观图示帮助学生理解分数大小的比较，如1/2与1/3的比较。', '教师通过小组活动，让学生动手操作，加深对分数的理解。']}",
+                "{'heading': '巩固练习（15分钟）', 'body': '通过练习题帮助学生巩固所学知识。', 'bullets': ['教师出示练习题，如“把一个蛋糕平均分成4份，每份是这个蛋糕的几分之几？”', '学生独立完成练习题，教师巡视指导。', '教师组织学生分享答案，共同讨论解题思路。']}",
+                "{'heading': '课堂小结（5分钟）', 'body': '教师总结本节课所学内容，强调分数的概念、读写方法及比较大小的方法。', 'bullets': ['教师提问：这节课我们学习了什么？', '学生回答，教师补充。']}"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "课堂提问：通过提问学生分数的概念、读写方法及比较大小的方法，检查学生对知识的掌握情况。",
+                "练习题：通过练习题检查学生对分数的理解和应用能力。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "课后作业：让学生回家后，用家里现有的物品（如水果、饼干等）进行平均分配，并用分数表示。",
+                "预习作业：让学生预习下一节课的内容，了解分数的基本性质。"
+              ]
+            }
+          ],
+          "sourceNote": "依据《义务教育数学课程标准（2022年版）》第二学段的要求，结合小学三年级学生的认知水平和已有知识，设计本节课的教学内容。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1318,
+          "timeAllocations": 4,
+          "ruleScore": 69.8
+        }
+      },
+      "workflow": {
+        "latencyMs": 99423.1,
+        "llmCalls": 4,
+        "revisionCount": 1,
+        "stoppedBy": "max_revisions",
+        "criticScore": 82.0,
+        "criticSource": "llm",
+        "draftSource": "llm",
+        "error": null,
+        "draft": {
+          "title": "分数的初步认识",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "通过具体情境，学生能够理解分数的意义。",
+                "学生能够正确读写简单的分数。",
+                "学生能够比较两个简单分数的大小。",
+                "学生能够区分分子和分母，正确书写分数。",
+                "学生能够在具体情境中应用分数的概念解决问题。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "重点：理解分数的意义，正确读写分数。",
+                "难点：区分分子和分母，比较分数的大小。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经掌握了整数的认识和简单的平均分概念，但对分数的概念较为陌生，容易混淆分子和分母。"
+            },
+            {
+              "heading": "教学过程",
+              "bullets": [
+                "{'time': '5分钟', 'content': '导入新课', 'description': '通过实物展示（如苹果、糖果等）进行平均分，引出分数的概念。'}",
+                "{'time': '10分钟', 'content': '认识分数', 'description': '教师讲解分数的意义，强调分子和分母的概念，通过实物展示帮助学生理解。'}",
+                "{'time': '10分钟', 'content': '读写分数', 'description': '教师引导学生读写简单的分数，强调读写规范。'}",
+                "{'time': '10分钟', 'content': '比较分数', 'description': '通过具体情境引导学生比较两个分数的大小，强调比较方法。'}",
+                "{'time': '5分钟', 'content': '小组讨论', 'description': '分组讨论分数的实际应用，通过游戏帮助学生区分分子和分母。'}",
+                "{'time': '5分钟', 'content': '课堂练习', 'description': '学生完成练习册上的题目，教师巡视指导。'}",
+                "{'time': '5分钟', 'content': '课堂小结', 'description': '教师总结本节课内容，强调重点和难点。'}"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "通过课堂练习检查学生对分数概念的理解和应用。",
+                "通过提问和小组讨论检查学生对分数读写和比较的掌握情况。",
+                "通过作业检查学生对分数概念的巩固和应用。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "完成练习册上的分数读写和比较练习。",
+                "回家后，让学生用分数描述家中物品的平均分配情况，第二天交流。"
+              ]
+            }
+          ],
+          "sourceNote": "依据《义务教育数学课程标准（2022年版）》第二学段的相关要求编写。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1203,
+          "timeAllocations": 7,
+          "ruleScore": 69.3
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "ok": true,
+            "latencyMs": 0.0,
+            "detail": "hits=0"
+          },
+          {
+            "node": "draft",
+            "ok": true,
+            "latencyMs": 27865.9,
+            "detail": "source=llm sections=6"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 17686.9,
+            "detail": "overall=82.0 source=llm issues=1"
+          },
+          {
+            "node": "revise",
+            "ok": true,
+            "latencyMs": 32998.5,
+            "detail": "round=1 changed=True"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 20814.3,
+            "detail": "overall=82.0 source=llm issues=1"
+          }
+        ],
+        "critiques": [
+          {
+            "round": 1,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "缺少具体的互动环节，如小组讨论或游戏"
+            ]
+          },
+          {
+            "round": 2,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "未详细说明如何通过游戏帮助学生区分分子和分母"
+            ]
+          }
+        ]
+      },
+      "judge": {
+        "winner": "workflow",
+        "scores": {
+          "single": 85,
+          "workflow": 90
+        },
+        "reason": "教案B目标更全面，活动设计更具体，评价闭环更完整。",
+        "swapped": false,
+        "latencyMs": 15385.7
+      },
+      "repeat": 1
+    },
+    {
+      "topic": {
+        "id": "spring",
+        "subject": "语文",
+        "grade": "初中七年级",
+        "topic": "朱自清《春》",
+        "duration": "1课时",
+        "studentProfile": "学生能朗读课文，但对写景散文的比喻、拟人赏析容易停留在套话。",
+        "textbookContext": "统编版七年级上册第一单元：重视朗读课文，想象文中描绘的情景，领略景物之美；把握好重音和停连，感受汉语声韵之美。"
+      },
+      "single": {
+        "latencyMs": 36960.3,
+        "llmCalls": 1,
+        "source": "llm",
+        "error": null,
+        "draft": {
+          "title": "朱自清《春》",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "body": "通过本课的学习，学生能够理解并赏析《春》中的比喻、拟人修辞手法，能够有感情地朗读课文，感受文章的声韵美。",
+              "bullets": [
+                "能准确理解并赏析《春》中的比喻、拟人修辞手法。",
+                "能够有感情地朗读课文，感受文章的声韵美。",
+                "能够通过朗读和赏析，领略景物之美。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "body": "重点在于引导学生赏析比喻、拟人修辞手法，难点在于如何通过朗读感受文章的声韵美。",
+              "bullets": [
+                "重点：赏析比喻、拟人修辞手法。",
+                "难点：通过朗读感受文章的声韵美。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已具备一定的朗读能力，但对写景散文的比喻、拟人赏析容易停留在套话层面。",
+              "bullets": [
+                "学生能朗读课文，但对写景散文的比喻、拟人赏析容易停留在套话层面。"
+              ]
+            },
+            {
+              "heading": "教学过程",
+              "body": "本节课分为导入、朗读赏析、总结归纳三个环节。",
+              "bullets": [
+                "导入（5分钟）：通过提问学生对春天的感知，引出课文《春》。",
+                "朗读赏析（30分钟）：教师指导学生朗读课文，注意重音和停连，学生分段朗读，教师点评；引导学生赏析比喻、拟人修辞手法，通过讨论和教师讲解，理解其妙处。",
+                "总结归纳（10分钟）：师生共同总结本节课学习内容，强调比喻、拟人修辞手法的赏析方法，鼓励学生在今后的阅读中多加运用。"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "body": "通过课堂朗读表现和讨论发言来评价学生对课文的理解和赏析能力。",
+              "bullets": [
+                "朗读表现：通过学生朗读课文，评价其是否能够正确把握重音和停连，是否能够有感情地朗读。",
+                "讨论发言：通过学生在赏析比喻、拟人修辞手法时的讨论发言，评价其对课文的理解程度。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "body": "课后完成《春》的赏析作业，要求学生从文中找出至少三个比喻、拟人修辞手法，并分析其妙处。",
+              "bullets": [
+                "作业：从文中找出至少三个比喻、拟人修辞手法，并分析其妙处。"
+              ]
+            }
+          ],
+          "sourceNote": "依据统编版七年级上册第一单元的教学要求，重视朗读课文，想象文中描绘的情景，领略景物之美；把握好重音和停连，感受汉语声韵之美。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1056,
+          "timeAllocations": 3,
+          "ruleScore": 68.5
+        }
+      },
+      "workflow": {
+        "latencyMs": 118970.9,
+        "llmCalls": 4,
+        "revisionCount": 1,
+        "stoppedBy": "max_revisions",
+        "criticScore": 82.0,
+        "criticSource": "llm",
+        "draftSource": "llm",
+        "error": "round=1 changed=False error=ollama chat failed with HTTP 500: {\"error\":\"prediction aborted, token repeat lim",
+        "draft": {
+          "title": "朱自清《春》",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "通过朗读，学生能够准确把握重音和停连，感受汉语声韵之美。",
+                "通过赏析比喻、拟人修辞，学生能够准确把握文中描绘的春景之美。",
+                "通过讨论和交流，学生能够理解并表达自己对春景的感受和理解。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "教学重点：通过朗读和赏析，理解并感受文中描绘的春景之美。",
+                "教学难点：引导学生赏析比喻、拟人修辞，提升审美鉴赏能力。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经具备一定的朗读能力，但对写景散文的赏析容易停留在表面，缺乏深入理解。"
+            },
+            {
+              "heading": "教学过程",
+              "bullets": [
+                "导入（5分钟）：",
+                "教师提问：同学们，你们心目中的春天是什么样的？请用一两句话描述一下。",
+                "教师总结：春天是万物复苏的季节，今天我们一起来学习朱自清的《春》，看看他笔下的春天又是怎样的。",
+                "朗读（15分钟）：",
+                "教师指导学生朗读课文，注意重音和停连，感受汉语声韵之美。",
+                "学生分组朗读，教师点评。",
+                "赏析（20分钟）：",
+                "教师引导学生赏析文中比喻、拟人修辞，如：“小草偷偷地从土里钻出来，嫩嫩的，绿绿的。”“桃树、杏树、梨树，你不让我，我不让你，都开满了花赶趟儿。”"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "朗读评价：根据朗读的准确度、重音和停连的把握来评价。",
+                "赏析评价：根据学生对比喻、拟人修辞的理解和运用能力来评价。",
+                "讨论与交流评价：根据学生的发言内容和表达能力来评价。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "课后朗读并背诵课文，进一步感受汉语声韵之美。",
+                "尝试运用比喻、拟人等修辞手法，写一段关于春天的文字，下节课分享。",
+                "预习下一课，思考作者是如何通过细致的观察来描绘景物的。"
+              ]
+            }
+          ],
+          "sourceNote": "依据统编版七年级上册第一单元教学要求，重视朗读课文，想象文中描绘的情景，领略景物之美；把握好重音和停连，感受汉语声韵之美。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 954,
+          "timeAllocations": 3,
+          "ruleScore": 68.2
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "ok": true,
+            "latencyMs": 0.0,
+            "detail": "hits=0"
+          },
+          {
+            "node": "draft",
+            "ok": true,
+            "latencyMs": 38386.7,
+            "detail": "source=llm sections=6"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 16810.7,
+            "detail": "overall=82.0 source=llm issues=2"
+          },
+          {
+            "node": "revise",
+            "ok": false,
+            "latencyMs": 46049.1,
+            "detail": "round=1 changed=False error=ollama chat failed with HTTP 500: {\"error\":\"prediction aborted, token repeat lim"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 17710.0,
+            "detail": "overall=82.0 source=llm issues=1"
+          }
+        ],
+        "critiques": [
+          {
+            "round": 1,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "缺少针对赏析难点的具体指导",
+              "缺少针对赏析过程的具体评价标准"
+            ]
+          },
+          {
+            "round": 2,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "缺少具体的赏析步骤和讨论问题"
+            ]
+          }
+        ]
+      },
+      "judge": {
+        "winner": "workflow",
+        "scores": {
+          "single": 80,
+          "workflow": 85
+        },
+        "reason": "教案A目标明确，活动设计具体，评价闭环，更适配学情。",
+        "swapped": true,
+        "latencyMs": 8915.8
+      },
+      "repeat": 1
+    },
+    {
+      "topic": {
+        "id": "sound",
+        "subject": "科学",
+        "grade": "小学四年级",
+        "topic": "声音的传播",
+        "duration": "1课时",
+        "studentProfile": "学生知道声音由物体振动产生，但对声音需要介质传播缺乏直观经验。",
+        "textbookContext": "《义务教育科学课程标准（2022年版）》：知道声音可以在空气、水和固体中传播，真空不能传声。"
+      },
+      "single": {
+        "latencyMs": 24220.1,
+        "llmCalls": 1,
+        "source": "llm",
+        "error": null,
+        "draft": {
+          "title": "声音的传播",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "body": "通过实验和观察，使学生了解声音可以在空气、水和固体中传播，但在真空中不能传播。",
+              "bullets": [
+                "能够描述声音传播的介质",
+                "能够解释为什么声音可以在某些物质中传播而在真空中不能传播",
+                "能够设计简单的实验验证声音传播的介质"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "body": "重点：理解声音需要介质传播。难点：解释声音在不同介质中传播的现象。",
+              "bullets": [
+                "理解声音传播的介质",
+                "解释声音在不同介质中的传播现象"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经知道声音是由物体振动产生的，但对声音需要介质传播缺乏直观经验。",
+              "bullets": [
+                "学生已有知识：声音由物体振动产生",
+                "学生认知障碍：对声音传播介质缺乏直观理解"
+              ]
+            },
+            {
+              "heading": "教学过程",
+              "body": "通过实验和观察，使学生了解声音可以在空气、水和固体中传播，但在真空中不能传播。",
+              "bullets": [
+                "环节一：引入（5分钟）",
+                "环节二：实验探究（20分钟）",
+                "环节三：讨论与解释（15分钟）",
+                "环节四：总结与拓展（10分钟）"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "body": "通过观察学生在实验中的参与度、讨论中的发言情况以及作业完成情况来评价学生对声音传播介质的理解。",
+              "bullets": [
+                "观察学生参与实验的积极性",
+                "听取学生对声音传播介质的解释",
+                "检查学生作业中的实验记录和结论"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "body": "设计简单的实验，验证声音可以在空气、水和固体中传播，但在真空中不能传播。",
+              "bullets": [
+                "要求学生设计实验方案",
+                "记录实验过程和结果",
+                "撰写实验报告"
+              ]
+            }
+          ],
+          "sourceNote": "依据说明：基于《义务教育科学课程标准（2022年版）》中关于声音传播的相关要求，并结合四年级学生的认知水平进行设计。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 920,
+          "timeAllocations": 4,
+          "ruleScore": 67.9
+        }
+      },
+      "workflow": {
+        "latencyMs": 115009.2,
+        "llmCalls": 4,
+        "revisionCount": 1,
+        "stoppedBy": "max_revisions",
+        "criticScore": 82.0,
+        "criticSource": "llm",
+        "draftSource": "llm",
+        "error": null,
+        "draft": {
+          "title": "声音的传播",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "通过实验观察，了解声音可以在空气、水和固体中传播。",
+                "通过对比实验，理解真空不能传声。",
+                "能够解释日常生活中的声音传播现象，如回声、声音的反射等。",
+                "培养学生的观察力和实验探究能力。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "重点：声音可以在空气、水和固体中传播。",
+                "难点：真空不能传声的理解。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经知道声音是由物体振动产生的，但对声音需要介质传播缺乏直观经验。因此，本节课通过实验和观察，帮助学生建立声音传播的概念。"
+            },
+            {
+              "heading": "教学过程",
+              "bullets": [
+                "{'time': '5分钟', 'description': '导入新课', 'activities': ['教师提问：同学们，你们知道声音是怎么产生的吗？（学生回答）声音的传播需要什么？（学生回答）今天我们就来学习声音的传播。']}",
+                "{'time': '15分钟', 'description': '实验探究：声音在不同介质中的传播', 'activities': ['教师演示实验：在教室里敲击音叉，观察声音在空气中的传播。', '分组实验：学生分组，分别在空气中、水中和固体（如木块）中敲击音叉，观察声音的传播情况。', '讨论：学生分享实验结果，教师总结声音在不同介质中的传播特性。']}",
+                "{'time': '10分钟', 'description': '对比实验：真空不能传声', 'activities': ['教师演示真空实验：在抽真空的玻璃罩中敲击音叉，观察声音的变化。', '讨论：学生讨论真空不能传声的原因，教师总结。']}",
+                "{'time': '10分钟', 'description': '生活中的声音传播现象', 'activities': ['教师举例：解释日常生活中的声音传播现象，如回声、声音的反射等。', '学生举例：学生分享生活中观察到的声音传播现象。']}",
+                "{'time': '5分钟', 'description': '课堂小结', 'activities': ['教师总结：回顾本节课的主要内容，强调声音传播的介质和真空不能传声。']}"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "观察学生在实验中的参与度和表现。",
+                "通过讨论和分享环节，了解学生对声音传播的理解程度。",
+                "设计具体问题让学生回答，以检查其理解。例如：为什么在真空中听不到声音？声音在不同介质中传播速度有何不同？",
+                "布置课后作业，检查学生对本节课内容的掌握情况。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "完成课后练习题，包括选择题和简答题。",
+                "观察并记录生活中声音传播的现象，写一篇小短文。"
+              ]
+            }
+          ],
+          "sourceNote": "依据《义务教育科学课程标准（2022年版）》：知道声音可以在空气、水和固体中传播，真空不能传声。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1341,
+          "timeAllocations": 5,
+          "ruleScore": 69.9
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "ok": true,
+            "latencyMs": 0.4,
+            "detail": "hits=0"
+          },
+          {
+            "node": "draft",
+            "ok": true,
+            "latencyMs": 38164.0,
+            "detail": "source=llm sections=6"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 20483.5,
+            "detail": "overall=82.0 source=llm issues=1"
+          },
+          {
+            "node": "revise",
+            "ok": true,
+            "latencyMs": 38846.6,
+            "detail": "round=1 changed=True"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 17465.6,
+            "detail": "overall=82.0 source=llm issues=1"
+          }
+        ],
+        "critiques": [
+          {
+            "round": 1,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "评价设计中缺少具体评价标准"
+            ]
+          },
+          {
+            "round": 2,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "缺少针对真空不能传声的具体实验步骤说明"
+            ]
+          }
+        ]
+      },
+      "judge": {
+        "winner": "workflow",
+        "scores": {
+          "single": 75,
+          "workflow": 85
+        },
+        "reason": "教案B目标更全面，活动设计更具体，评价设计更细致。",
+        "swapped": false,
+        "latencyMs": 8192.9
+      },
+      "repeat": 1
+    },
+    {
+      "topic": {
+        "id": "season",
+        "subject": "英语",
+        "grade": "小学五年级",
+        "topic": "My favourite season",
+        "duration": "1课时",
+        "studentProfile": "学生已掌握四季和常见天气词汇，但用完整句子描述喜好和原因时容易只会说 I like...。",
+        "textbookContext": "《义务教育英语课程标准（2022年版）》一级：能围绕季节话题用简单句交流喜好及原因，在语境中运用 because 表达理由。"
+      },
+      "single": {
+        "latencyMs": 36409.2,
+        "llmCalls": 1,
+        "source": "llm",
+        "error": null,
+        "draft": {
+          "title": "My favourite season",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "学生能够用完整的句子表达自己最喜欢的季节。",
+                "学生能够使用 because 词组说明喜欢该季节的原因。",
+                "学生能够理解并运用季节词汇和天气词汇进行交流。",
+                "学生能够通过小组活动提高口语表达能力。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "重点：学生能够用完整的句子表达自己最喜欢的季节及原因。",
+                "难点：学生能够正确使用 because 词组说明原因。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已掌握四季和常见天气词汇，但用完整句子描述喜好和原因时容易只会说 I like...。"
+            },
+            {
+              "heading": "教学过程",
+              "bullets": [
+                "{'time': '5分钟', 'content': '导入新课', 'activities': ['教师展示四季图片，引导学生复习四季词汇。', '教师提问：What’s your favourite season? 学生回答 I like...。', '教师追问：Why do you like it? 学生回答 I like... because...。']}",
+                "{'time': '10分钟', 'content': '新知学习', 'activities': ['教师讲解 because 词组的用法。', '教师示范：I like summer because it’s hot and I can swim in the sea。']}",
+                "{'time': '15分钟', 'content': '小组活动', 'activities': ['教师分发任务单，要求学生以小组为单位，讨论并完成任务单上的内容。', '任务单内容：讨论并记录每个小组成员最喜欢的季节及原因。', '小组代表分享讨论结果，其他小组成员补充或提问。']}",
+                "{'time': '10分钟', 'content': '巩固练习', 'activities': ['教师提问：What’s your favourite season? Why? 学生回答。', '教师总结并纠正错误。']}",
+                "{'time': '5分钟', 'content': '课堂小结', 'activities': ['教师总结本课重点：用完整的句子表达喜好及原因，正确使用 because 词组。', '教师布置作业：回家后向家人介绍你最喜欢的季节及原因。']}"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "通过课堂提问和小组讨论，观察学生是否能够用完整的句子表达喜好及原因。",
+                "通过作业检查，评估学生是否能够正确使用 because 词组。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "向家人介绍你最喜欢的季节及原因，可以使用 I like... because... 的句型。"
+              ]
+            }
+          ],
+          "sourceNote": "依据《义务教育英语课程标准（2022年版）》一级：能围绕季节话题用简单句交流喜好及原因，在语境中运用 because 表达理由。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1394,
+          "timeAllocations": 5,
+          "ruleScore": 70.0
+        }
+      },
+      "workflow": {
+        "latencyMs": 106557.4,
+        "llmCalls": 4,
+        "revisionCount": 1,
+        "stoppedBy": "max_revisions",
+        "criticScore": 82.0,
+        "criticSource": "llm",
+        "draftSource": "llm",
+        "error": null,
+        "draft": {
+          "title": "My favourite season",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "body": "通过本课学习，学生能够围绕季节话题用简单句表达喜好及原因，并能使用 because 表达理由。",
+              "bullets": [
+                "能够听懂和理解关于季节的话题。",
+                "能够用简单句表达自己对某个季节的喜好。",
+                "能够使用 because 表达喜好原因。",
+                "能够理解并运用新词汇和句型进行交流。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "body": "重点是学生能够用完整句子描述自己对某个季节的喜好及原因。",
+              "bullets": [
+                "重点：用完整句子表达喜好及原因。",
+                "难点：使用 because 表达理由。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经掌握了四季和常见天气词汇，但用完整句子描述喜好和原因时容易只会说 I like...。",
+              "bullets": [
+                "学生已经具备一定的词汇基础。",
+                "学生在表达喜好和原因时需要进一步训练。"
+              ]
+            },
+            {
+              "heading": "教学过程",
+              "body": "本节课分为四个环节：导入、新授、操练和总结。",
+              "bullets": [
+                "导入（5分钟）：教师通过提问和展示图片，引导学生回忆四季名称和常见天气词汇。",
+                "新授（15分钟）：教师介绍新句型并示范使用，如 I like winter because it is very cold and I can make snowmen. 教师带领学生一起朗读并模仿。",
+                "操练（20分钟）：教师设计各种活动，如角色扮演、小组讨论等，让学生运用新句型进行交流。教师巡视并提供必要的帮助。具体活动包括：",
+                "角色扮演（10分钟）：教师提供角色对话模板，如学生A：I like summer because it is very hot and I can go swimming. 学生B：I like winter because it is very cold and I can make snowmen. 学生分组进行角色扮演，教师巡视指导。",
+                "小组讨论（10分钟）：教师给出讨论话题，如讨论最喜欢的季节和原因，学生分组讨论并轮流发言。",
+                "总结（5分钟）：教师带领学生复习本节课的重点句型和词汇，鼓励学生分享自己的喜好和原因。"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "body": "通过课堂观察和学生自评、互评的方式进行。",
+              "bullets": [
+                "教师观察学生在课堂上的参与度和表达能力。",
+                "学生自评：学生自我评价是否能够用完整句子表达喜好及原因。",
+                "学生互评：学生互相评价同伴是否能够正确使用 because 表达理由。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "body": "完成练习册上的相关练习。",
+              "bullets": [
+                "练习册上的听力练习，检查学生是否能够听懂关于季节的话题。",
+                "练习册上的口语练习，要求学生用完整句子描述自己对某个季节的喜好及原因。"
+              ]
+            }
+          ],
+          "sourceNote": "依据《义务教育英语课程标准（2022年版）》一级：能围绕季节话题用简单句交流喜好及原因，在语境中运用 because 表达理由。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1403,
+          "timeAllocations": 6,
+          "ruleScore": 69.7
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "ok": true,
+            "latencyMs": 0.0,
+            "detail": "hits=0"
+          },
+          {
+            "node": "draft",
+            "ok": true,
+            "latencyMs": 36919.7,
+            "detail": "source=llm sections=6"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 18417.4,
+            "detail": "overall=82.0 source=llm issues=1"
+          },
+          {
+            "node": "revise",
+            "ok": true,
+            "latencyMs": 38299.5,
+            "detail": "round=1 changed=True"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 12894.9,
+            "detail": "overall=82.0 source=llm issues=1"
+          }
+        ],
+        "critiques": [
+          {
+            "round": 1,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "角色扮演的具体内容和步骤未详细说明"
+            ]
+          },
+          {
+            "round": 2,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "评价标准需更具体，如如何衡量学生是否能够正确使用 because 表达理由。"
+            ]
+          }
+        ]
+      },
+      "judge": {
+        "winner": "workflow",
+        "scores": {
+          "single": 80,
+          "workflow": 85
+        },
+        "reason": "教案A目标更明确，活动设计更具体，评价闭环更完整。",
+        "swapped": true,
+        "latencyMs": 8887.4
+      },
+      "repeat": 1
+    },
+    {
+      "topic": {
+        "id": "qin",
+        "subject": "历史",
+        "grade": "初中七年级",
+        "topic": "秦统一中国",
+        "duration": "1课时",
+        "studentProfile": "学生知道秦始皇统一六国，但对统一后采取的措施及其历史作用缺乏整体认识。",
+        "textbookContext": "统编版七年级上册第三单元：知道秦统一中国的史实，理解中央集权制度、统一文字货币度量衡等措施对巩固统一的作用。"
+      },
+      "single": {
+        "latencyMs": 32575.8,
+        "llmCalls": 1,
+        "source": "llm",
+        "error": null,
+        "draft": {
+          "title": "秦统一中国",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "了解秦统一中国的具体史实，能够准确说出秦始皇统一六国的时间和方式。",
+                "理解中央集权制度、统一文字货币度量衡等措施对巩固统一的作用。",
+                "通过分析史料，培养学生的史料分析能力和历史思维能力。",
+                "增强学生对秦朝统一中国历史意义的认识，培养其民族自豪感和国家认同感。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "重点：秦统一中国的具体史实及巩固统一的措施。",
+                "难点：理解中央集权制度、统一文字货币度量衡等措施对巩固统一的作用。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "bullets": [
+                "学生已经知道秦始皇统一六国，但对统一后采取的措施及其历史作用缺乏整体认识。",
+                "学生能够通过阅读教材和史料获取信息，但需要教师引导进行深入分析。"
+              ]
+            },
+            {
+              "heading": "教学过程",
+              "bullets": [
+                "导入（5分钟）：通过提问“秦始皇统一六国的具体时间是什么时候？”引入课题。",
+                "新授（25分钟）：",
+                "1. 介绍秦统一六国的具体史实（10分钟）：教师讲解，学生记录。",
+                "2. 分析巩固统一的措施（15分钟）：",
+                "a. 中央集权制度（5分钟）：教师讲解，学生讨论。",
+                "b. 统一文字、货币、度量衡（10分钟）：学生阅读教材，教师补充。",
+                "合作探究（10分钟）：学生分组讨论，每组选择一个措施进行深入分析，教师巡视指导。",
+                "课堂总结（5分钟）：教师总结，强调重点。"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "课堂讨论表现：观察学生在小组讨论中的发言和参与度。",
+                "课堂检测：通过选择题和简答题形式检测学生对本节课内容的理解。",
+                "作业：布置相关历史故事的写作任务，考察学生对秦始皇统一中国的理解和运用。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "课后阅读《史记》中关于秦始皇统一中国的相关章节，完成写作任务：撰写一篇关于秦始皇统一中国的短文，要求包括统一的具体史实和巩固统一的措施及其作用。"
+              ]
+            }
+          ],
+          "sourceNote": "依据：统编版七年级上册第三单元"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 975,
+          "timeAllocations": 8,
+          "ruleScore": 68.5
+        }
+      },
+      "workflow": {
+        "latencyMs": 98955.6,
+        "llmCalls": 4,
+        "revisionCount": 1,
+        "stoppedBy": "max_revisions",
+        "criticScore": 78.0,
+        "criticSource": "llm",
+        "draftSource": "llm",
+        "error": null,
+        "draft": {
+          "title": "秦统一中国",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "了解秦统一中国的具体时间及过程。",
+                "理解秦始皇采取的中央集权制度及其对巩固统一的作用。",
+                "掌握秦朝统一文字、货币、度量衡等措施的内容及其历史意义。",
+                "分析秦朝统一措施对后世的影响，增强历史使命感和责任感。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "重点：秦始皇统一六国的具体过程和统一后采取的主要措施。",
+                "难点：理解中央集权制度、统一文字货币度量衡等措施对巩固统一的作用。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经了解秦始皇统一六国的基本史实，但对统一后采取的措施及其历史作用缺乏整体认识。因此，在教学中，可以通过回顾秦始皇统一六国的具体时间（公元前221年）和过程，引出秦统一后采取的措施及其作用。"
+            },
+            {
+              "heading": "教学过程",
+              "bullets": [
+                "{'time': '5分钟', 'content': '导入新课：通过提问学生已知的秦始皇统一六国的时间（公元前221年）和过程，引出秦统一后采取的措施及其作用。'}",
+                "{'time': '10分钟', 'content': '讲授秦统一中国的具体时间及过程，结合多媒体展示地图和图片，帮助学生建立空间概念。'}",
+                "{'time': '20分钟', 'content': '详细讲解秦始皇采取的中央集权制度，包括设立三公九卿制、推行郡县制等，通过案例分析加深理解。'}",
+                "{'time': '10分钟', 'content': '讲解秦朝统一文字、货币、度量衡等措施的内容及其历史意义，结合具体事例进行分析。'}",
+                "{'time': '15分钟', 'content': '组织学生分组讨论：秦朝统一措施对后世的影响，每组选出代表进行汇报，教师点评。'}",
+                "{'time': '5分钟', 'content': '总结本课内容，强调秦朝统一措施对后世的影响，增强学生的历史使命感和责任感。'}"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "课堂提问：通过提问学生已知的秦始皇统一六国的时间（公元前221年）和过程，检查学生对基础知识的掌握情况。",
+                "小组讨论：通过分组讨论秦朝统一措施对后世的影响，评估学生对知识点的理解和应用能力。",
+                "课后作业：布置相关习题，检查学生对本节课内容的掌握情况。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "完成课后习题，巩固本节课所学知识。",
+                "查阅相关资料，了解秦朝统一措施对后世的具体影响，撰写一篇小论文。"
+              ]
+            }
+          ],
+          "sourceNote": "依据统编版七年级上册第三单元内容编写。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1200,
+          "timeAllocations": 6,
+          "ruleScore": 69.4
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "ok": true,
+            "latencyMs": 0.0,
+            "detail": "hits=0"
+          },
+          {
+            "node": "draft",
+            "ok": true,
+            "latencyMs": 34170.1,
+            "detail": "source=llm sections=6"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 15972.6,
+            "detail": "overall=78.0 source=llm issues=4"
+          },
+          {
+            "node": "revise",
+            "ok": true,
+            "latencyMs": 37790.9,
+            "detail": "round=1 changed=True"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 11012.6,
+            "detail": "overall=78.0 source=llm issues=1"
+          }
+        ],
+        "critiques": [
+          {
+            "round": 1,
+            "overallScore": 78.0,
+            "source": "llm",
+            "issues": [
+              "未具体说明如何针对学生已知内容进行教学",
+              "时间分配略显紧凑，未留足够时间让学生充分讨论",
+              "课堂提问环节未具体说明问题内容",
+              "未明确说明如何利用多媒体资源"
+            ]
+          },
+          {
+            "round": 2,
+            "overallScore": 78.0,
+            "source": "llm",
+            "issues": [
+              "评价方式单一，建议增加多样化的评价方式。"
+            ]
+          }
+        ]
+      },
+      "judge": {
+        "winner": "workflow",
+        "scores": {
+          "single": 85,
+          "workflow": 88
+        },
+        "reason": "教案B目标更全面，活动设计更丰富，评价方式更多元。",
+        "swapped": false,
+        "latencyMs": 8585.5
+      },
+      "repeat": 1
+    },
+    {
+      "topic": {
+        "id": "fraction",
+        "subject": "数学",
+        "grade": "小学三年级",
+        "topic": "分数的初步认识",
+        "duration": "1课时",
+        "studentProfile": "学生已认识整数和平均分，第一次接触分数，容易把分母和分子混淆。",
+        "textbookContext": "《义务教育数学课程标准（2022年版）》第二学段：结合具体情境初步认识分数，会读写简单的分数，能比较简单分数的大小。"
+      },
+      "single": {
+        "latencyMs": 33056.5,
+        "llmCalls": 1,
+        "source": "llm",
+        "error": null,
+        "draft": {
+          "title": "分数的初步认识",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "学生能够理解分数的意义，知道分数表示部分与整体的关系。",
+                "学生能够正确读写简单的分数，理解分数各部分的含义。",
+                "学生能够通过比较大小，掌握简单的分数比较方法。",
+                "学生能够通过具体情境理解分数的实际意义，提高数学应用意识。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "重点：理解分数的意义，正确读写简单的分数。",
+                "难点：区分分子和分母，掌握简单的分数比较方法。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经掌握了整数的认识和简单的平均分概念，但容易混淆分数的分子和分母。"
+            },
+            {
+              "heading": "教学过程",
+              "bullets": [
+                "{'time': '5分钟', 'content': '导入新课', 'description': '教师通过提问“我们已经学过哪些数？”引出整数的概念，再通过“如果把一个苹果平均分成两份，每份叫什么？”引出分数的概念。'}",
+                "{'time': '10分钟', 'content': '新知讲解', 'description': '教师讲解分数的读写方法，强调分子和分母的含义，通过实物展示（如苹果、蛋糕）让学生理解分数表示部分与整体的关系。'}",
+                "{'time': '10分钟', 'content': '动手操作', 'description': '教师分发纸片给学生，让学生自己动手折纸，折出不同的分数，并写出相应的分数，加深对分数的理解。'}",
+                "{'time': '10分钟', 'content': '比较大小', 'description': '教师通过出示不同大小的分数，让学生比较大小，教师引导学生总结比较方法。'}",
+                "{'time': '5分钟', 'content': '课堂小结', 'description': '教师带领学生回顾本节课学习的内容，强调重点和难点。'}"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "通过课堂提问检查学生对分数概念的理解。",
+                "通过小组讨论和动手操作检查学生对分数读写和比较大小的掌握情况。",
+                "通过课后作业检查学生对本节课内容的掌握程度。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "完成课本上的练习题。",
+                "完成课后拓展练习，如：将一个圆形平均分成4份，每份是整个圆的几分之几？"
+              ]
+            }
+          ],
+          "sourceNote": "依据《义务教育数学课程标准（2022年版）》第二学段的相关要求进行编写。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1145,
+          "timeAllocations": 5,
+          "ruleScore": 69.2
+        }
+      },
+      "workflow": {
+        "latencyMs": 103116.7,
+        "llmCalls": 4,
+        "revisionCount": 1,
+        "stoppedBy": "max_revisions",
+        "criticScore": 82.0,
+        "criticSource": "llm",
+        "draftSource": "llm",
+        "error": null,
+        "draft": {
+          "title": "分数的初步认识",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "body": "通过本节课的学习，学生能够理解分数的基本概念，会读写简单的分数，并能比较两个同分母分数的大小。",
+              "bullets": [
+                "能够理解分数表示的意义。",
+                "能够正确读写简单的分数。",
+                "能够比较两个同分母分数的大小。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "body": "本节课的重点是帮助学生理解分数的意义，难点是区分分子和分母。",
+              "bullets": [
+                "重点：理解分数的意义。",
+                "难点：区分分子和分母。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经掌握了整数的认识和简单的平均分，但对于分数的概念还比较陌生，容易混淆分子和分母。",
+              "bullets": [
+                "学生已掌握的知识：整数的认识和简单的平均分。",
+                "学生可能存在的问题：容易混淆分子和分母。"
+              ]
+            },
+            {
+              "heading": "教学过程",
+              "body": "通过情境导入、动手操作、游戏互动和总结归纳四个环节进行教学。",
+              "bullets": [
+                "环节一：情境导入（10分钟）",
+                "环节二：动手操作（15分钟）",
+                "环节三：游戏互动（15分钟）",
+                "环节四：总结归纳（10分钟）"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "body": "通过课堂提问、小组讨论和作业练习来评价学生的学习效果。",
+              "bullets": [
+                "课堂提问：检查学生对分数概念的理解。",
+                "小组讨论：观察学生能否正确区分分子和分母。",
+                "作业练习：检查学生能否正确读写简单的分数和比较同分母分数的大小。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "body": "完成课后练习题，包括读写分数和比较分数大小的题目。",
+              "bullets": [
+                "读写分数：请写出分数1/4、2/4、3/4，并读出来。",
+                "比较分数：比较1/4和2/4的大小。"
+              ]
+            }
+          ],
+          "sourceNote": "依据《义务教育数学课程标准（2022年版）》第二学段：结合具体情境初步认识分数，会读写简单的分数，能比较简单分数的大小。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 931,
+          "timeAllocations": 4,
+          "ruleScore": 67.9
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "ok": true,
+            "latencyMs": 0.0,
+            "detail": "hits=0"
+          },
+          {
+            "node": "draft",
+            "ok": true,
+            "latencyMs": 28825.3,
+            "detail": "source=llm sections=6"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 26444.2,
+            "detail": "overall=82.0 source=llm issues=0"
+          },
+          {
+            "node": "revise",
+            "ok": true,
+            "latencyMs": 29683.5,
+            "detail": "round=1 changed=False"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 18143.9,
+            "detail": "overall=82.0 source=llm issues=1"
+          }
+        ],
+        "critiques": [
+          {
+            "round": 1,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": []
+          },
+          {
+            "round": 2,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "未具体说明学生对平均分的理解程度"
+            ]
+          }
+        ]
+      },
+      "judge": {
+        "winner": "single",
+        "scores": {
+          "single": 90,
+          "workflow": 85
+        },
+        "reason": "教案B目标更全面，活动设计更具体，评价闭环更完整。",
+        "swapped": true,
+        "latencyMs": 9314.5
+      },
+      "repeat": 2
+    },
+    {
+      "topic": {
+        "id": "spring",
+        "subject": "语文",
+        "grade": "初中七年级",
+        "topic": "朱自清《春》",
+        "duration": "1课时",
+        "studentProfile": "学生能朗读课文，但对写景散文的比喻、拟人赏析容易停留在套话。",
+        "textbookContext": "统编版七年级上册第一单元：重视朗读课文，想象文中描绘的情景，领略景物之美；把握好重音和停连，感受汉语声韵之美。"
+      },
+      "single": {
+        "latencyMs": 40660.8,
+        "llmCalls": 1,
+        "source": "llm",
+        "error": null,
+        "draft": {
+          "title": "朱自清《春》",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "body": "通过本节课的学习，学生能够理解并赏析《春》中的比喻和拟人手法，提高朗读能力，感受文章的意境美。",
+              "bullets": [
+                "能够准确朗读课文，注意重音和停连。",
+                "能够赏析文中比喻和拟人手法，理解其表达效果。",
+                "能够通过朗读和赏析，感受文章的意境美和情感表达。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "body": "本节课的重点是赏析《春》中的比喻和拟人手法，难点是引导学生通过朗读和赏析，真正理解并感受文章的意境美。",
+              "bullets": [
+                "重点：赏析比喻和拟人手法。",
+                "难点：理解并感受文章意境美。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "七年级学生已经具备一定的朗读能力，但对写景散文的赏析容易停留在表面，缺乏深入理解。",
+              "bullets": [
+                "学生能够朗读课文，但对写景散文的赏析容易停留在表面。",
+                "需要引导学生深入理解文章的意境美。"
+              ]
+            },
+            {
+              "heading": "教学过程",
+              "body": "本节课分为导入、朗读赏析、总结三个环节。",
+              "bullets": [
+                "导入（5分钟）：",
+                "教师提问：春天给你留下了什么印象？引入课文《春》。",
+                "朗读赏析（30分钟）：",
+                "教师指导学生朗读课文，注意重音和停连。",
+                "分组讨论：找出文中比喻和拟人手法，分析其表达效果。",
+                "全班交流：各组分享讨论结果，教师点评。",
+                "总结（10分钟）：",
+                "教师总结本节课学习内容，强调比喻和拟人手法在文章中的作用。"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "body": "通过学生朗读表现、小组讨论参与度和作业完成情况来评价学生的学习效果。",
+              "bullets": [
+                "朗读表现：观察学生朗读时的重音和停连是否恰当。",
+                "小组讨论参与度：关注学生在讨论中的发言次数和质量。",
+                "作业完成情况：检查学生背诵课文和赏析文章的完成情况。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "body": "背诵课文，写一篇赏析文章。",
+              "bullets": [
+                "背诵课文：要求学生能够准确背诵全文。",
+                "赏析文章：要求学生从比喻和拟人手法的角度，写一篇赏析文章。"
+              ]
+            }
+          ],
+          "sourceNote": "依据统编版七年级上册第一单元教学要求，重视朗读课文，想象文中描绘的情景，领略景物之美；把握好重音和停连，感受汉语声韵之美。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1074,
+          "timeAllocations": 3,
+          "ruleScore": 68.4
+        }
+      },
+      "workflow": {
+        "latencyMs": 118633.3,
+        "llmCalls": 4,
+        "revisionCount": 1,
+        "stoppedBy": "max_revisions",
+        "criticScore": 82.0,
+        "criticSource": "llm",
+        "draftSource": "llm",
+        "error": null,
+        "draft": {
+          "title": "朱自清《春》",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "通过朗读，学生能够准确把握重音和停连，感受汉语声韵之美。",
+                "通过赏析比喻、拟人手法，学生能够理解并描述文中描绘的春景之美。",
+                "通过小组讨论，学生能够合作探究，提升语言表达和分析能力。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "教学重点：通过朗读和赏析，理解文中比喻、拟人手法的运用。",
+                "教学难点：引导学生深入理解比喻、拟人手法对表达情感的作用。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经具备一定的朗读能力，但对于写景散文中的修辞手法赏析较为表面，需要进一步引导深入理解。"
+            },
+            {
+              "heading": "教学过程",
+              "bullets": [
+                "导入（5分钟）：",
+                "教师提问：春天给你留下了怎样的印象？请用一两个词语形容。",
+                "教师展示朱自清《春》的背景介绍，激发学生兴趣。",
+                "朗读训练（20分钟）：",
+                "教师朗读示范，强调重音和停连的运用。",
+                "学生分段朗读，教师指导。",
+                "赏析与讨论（25分钟）：",
+                "教师引导学生找出文中运用比喻、拟人的句子，分析其表达效果。具体问题引导：请找出文中一处比喻或拟人句，分析其表达效果，并说明这种修辞手法在文中的作用。"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "朗读评价：教师根据学生的朗读表现，评价其重音和停连的运用。",
+                "赏析评价：通过小组讨论的表现，评价学生对比喻、拟人手法的理解和运用。具体评价标准：能否准确找出比喻、拟人句，能否准确分析其表达效果及其作用。",
+                "创作评价：根据学生创作的写景散文，评价其运用比喻、拟人手法的能力。具体评价标准：能否恰当运用比喻、拟人手法，表达效果是否明显。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "朗读作业：选择自己喜欢的段落，进行朗读练习。",
+                "赏析作业：选取文中一处比喻或拟人句，分析其表达效果。",
+                "创作作业：尝试运用比喻、拟人手法，写一段关于春天的文字。"
+              ]
+            }
+          ],
+          "sourceNote": "依据统编版七年级上册第一单元教学要求，结合通用教学法撰写。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 974,
+          "timeAllocations": 3,
+          "ruleScore": 68.5
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "ok": true,
+            "latencyMs": 0.0,
+            "detail": "hits=0"
+          },
+          {
+            "node": "draft",
+            "ok": true,
+            "latencyMs": 37845.1,
+            "detail": "source=llm sections=6"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 23352.7,
+            "detail": "overall=80.0 source=llm issues=1"
+          },
+          {
+            "node": "revise",
+            "ok": true,
+            "latencyMs": 37256.3,
+            "detail": "round=1 changed=True"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 20148.4,
+            "detail": "overall=82.0 source=llm issues=1"
+          }
+        ],
+        "critiques": [
+          {
+            "round": 1,
+            "overallScore": 80.0,
+            "source": "llm",
+            "issues": [
+              "缺乏针对修辞手法深入理解的具体指导"
+            ]
+          },
+          {
+            "round": 2,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "缺乏针对修辞手法深入理解的具体指导策略"
+            ]
+          }
+        ]
+      },
+      "judge": {
+        "winner": "workflow",
+        "scores": {
+          "single": 85,
+          "workflow": 90
+        },
+        "reason": "教案B目标更明确，活动设计更具体，评价标准更细化。",
+        "swapped": false,
+        "latencyMs": 9659.2
+      },
+      "repeat": 2
+    },
+    {
+      "topic": {
+        "id": "sound",
+        "subject": "科学",
+        "grade": "小学四年级",
+        "topic": "声音的传播",
+        "duration": "1课时",
+        "studentProfile": "学生知道声音由物体振动产生，但对声音需要介质传播缺乏直观经验。",
+        "textbookContext": "《义务教育科学课程标准（2022年版）》：知道声音可以在空气、水和固体中传播，真空不能传声。"
+      },
+      "single": {
+        "latencyMs": 36878.4,
+        "llmCalls": 1,
+        "source": "llm",
+        "error": null,
+        "draft": {
+          "title": "声音的传播",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "通过实验观察，学生能够知道声音可以在空气、水和固体中传播。",
+                "学生能够理解并解释真空不能传声的现象。",
+                "学生能够设计简单的实验来验证声音传播的介质需求。",
+                "学生能够通过小组合作完成实验，培养合作意识和实验操作能力。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "重点：声音需要介质传播。",
+                "难点：真空不能传声的理解。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经知道声音是由物体振动产生的，但对声音需要介质传播缺乏直观经验。因此，本节课需要通过实验和观察来帮助学生理解声音传播的介质需求。"
+            },
+            {
+              "heading": "教学过程",
+              "bullets": [
+                "{'time': '5分钟', 'content': '导入新课：教师提问学生关于声音的知识，引出声音传播的话题。'}",
+                "{'time': '10分钟', 'content': '讲授新知：教师讲解声音传播的基本概念，介绍声音可以在空气、水和固体中传播，真空不能传声。'}",
+                "{'time': '20分钟', 'content': '实验探究：教师指导学生进行声音传播的实验，包括在空气中、水中和固体中传递声音，观察声音传播的现象。'}",
+                "{'time': '10分钟', 'content': '讨论总结：学生分享实验结果，教师引导学生总结声音传播的介质需求。'}",
+                "{'time': '5分钟', 'content': '课堂小结：教师总结本节课的主要内容，强调声音需要介质传播。'}"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "观察学生在实验中的参与度和操作能力。",
+                "通过小组讨论和分享，评估学生对声音传播介质的理解。",
+                "布置课后作业，检查学生对本节课内容的掌握情况。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "完成课后练习题，包括选择题和简答题。",
+                "设计一个简单的实验，验证声音可以在不同介质中传播。",
+                "查阅资料，了解声音传播在实际生活中的应用。"
+              ]
+            }
+          ],
+          "sourceNote": "依据《义务教育科学课程标准（2022年版）》中关于声音传播的相关要求，结合四年级学生的认知水平设计教学内容。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1035,
+          "timeAllocations": 5,
+          "ruleScore": 68.6
+        }
+      },
+      "workflow": {
+        "latencyMs": 130929.4,
+        "llmCalls": 4,
+        "revisionCount": 1,
+        "stoppedBy": "max_revisions",
+        "criticScore": 82.0,
+        "criticSource": "llm",
+        "draftSource": "llm",
+        "error": null,
+        "draft": {
+          "title": "声音的传播",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "body": "通过本节课的学习，学生能够理解声音需要介质传播，并能够区分不同介质对声音传播的影响。",
+              "bullets": [
+                "能够列举声音可以在空气、水和固体中传播的例子。",
+                "能够解释为什么真空不能传播声音。",
+                "能够设计简单的实验来验证声音需要介质传播。",
+                "能够通过小组讨论和实验操作，提高科学探究能力。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "body": "本节课的重点是理解声音需要介质传播，难点是通过实验验证声音在不同介质中的传播。",
+              "bullets": [
+                "重点：声音需要介质传播。",
+                "难点：设计并进行实验验证声音在不同介质中的传播。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经知道声音是由物体振动产生的，但对于声音需要介质传播的概念缺乏直观经验，需要通过实验和讨论来帮助学生理解。",
+              "bullets": [
+                "学生已有知识：声音由物体振动产生。",
+                "学生需要补充的知识：声音需要介质传播。"
+              ]
+            },
+            {
+              "heading": "教学过程",
+              "body": "本节课将通过实验和讨论帮助学生理解声音需要介质传播。",
+              "bullets": [
+                "导入（5分钟）：通过播放不同介质中传播的声音，引起学生兴趣。",
+                "讲解（10分钟）：介绍声音的传播原理，强调声音需要介质。",
+                "实验一（15分钟）：验证声音在空气中的传播。",
+                "实验步骤：将一个发声体固定在空气中，用麦克风记录声音，然后将麦克风和发声体分别放置在不同距离，观察声音的变化。",
+                "所需材料：发声体、麦克风、支架、导线。",
+                "实验二（15分钟）：验证声音在水中的传播。",
+                "实验步骤：将一个发声体放入水中，用麦克风记录声音，然后改变发声体和麦克风之间的距离，观察声音的变化。",
+                "所需材料：发声体、麦克风、水槽、导线。"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "body": "通过观察学生在实验中的表现和讨论中的发言来评价学生对声音需要介质传播的理解。",
+              "bullets": [
+                "观察学生是否能正确设计实验来验证声音的传播。",
+                "观察学生在讨论中是否能提出合理的问题和观点。",
+                "根据学生实验报告和讨论记录进行评价。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "body": "让学生回家后尝试用不同材料制作一个简单的传声筒，观察声音在其中的传播情况。",
+              "bullets": [
+                "制作传声筒并记录实验过程。",
+                "思考不同材料对声音传播的影响。"
+              ]
+            }
+          ],
+          "sourceNote": "依据《义务教育科学课程标准（2022年版）》：知道声音可以在空气、水和固体中传播，真空不能传声。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1186,
+          "timeAllocations": 4,
+          "ruleScore": 68.9
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "ok": true,
+            "latencyMs": 0.0,
+            "detail": "hits=0"
+          },
+          {
+            "node": "draft",
+            "ok": true,
+            "latencyMs": 39654.0,
+            "detail": "source=llm sections=6"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 22862.1,
+            "detail": "overall=82.0 source=llm issues=1"
+          },
+          {
+            "node": "revise",
+            "ok": true,
+            "latencyMs": 50114.9,
+            "detail": "round=1 changed=True"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 18275.8,
+            "detail": "overall=82.0 source=llm issues=1"
+          }
+        ],
+        "critiques": [
+          {
+            "round": 1,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "实验的具体步骤和材料未详细说明"
+            ]
+          },
+          {
+            "round": 2,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "评价标准不明确"
+            ]
+          }
+        ]
+      },
+      "judge": {
+        "winner": "single",
+        "scores": {
+          "single": 88,
+          "workflow": 85
+        },
+        "reason": "教案B的评价设计更全面，作业设计更具探究性。",
+        "swapped": true,
+        "latencyMs": 8350.1
+      },
+      "repeat": 2
+    },
+    {
+      "topic": {
+        "id": "season",
+        "subject": "英语",
+        "grade": "小学五年级",
+        "topic": "My favourite season",
+        "duration": "1课时",
+        "studentProfile": "学生已掌握四季和常见天气词汇，但用完整句子描述喜好和原因时容易只会说 I like...。",
+        "textbookContext": "《义务教育英语课程标准（2022年版）》一级：能围绕季节话题用简单句交流喜好及原因，在语境中运用 because 表达理由。"
+      },
+      "single": {
+        "latencyMs": 47830.4,
+        "llmCalls": 1,
+        "source": "llm",
+        "error": null,
+        "draft": {
+          "title": "My favourite season",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "学生能够用完整的句子描述他们最喜欢的季节。",
+                "学生能够使用 because 表达他们选择该季节的原因。",
+                "学生能够理解并运用季节和天气词汇进行交流。",
+                "学生能够积极参与课堂活动，提高口语表达能力。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "重点：学生能够用完整的句子描述他们最喜欢的季节，并使用 because 表达原因。",
+                "难点：学生能够准确运用季节和天气词汇进行交流。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经掌握了四季和常见天气词汇，但在用完整句子描述喜好和原因时，表达能力有待提高。"
+            },
+            {
+              "heading": "教学过程",
+              "bullets": [
+                "{'time': '5分钟', 'content': '导入新课', 'activities': ['教师播放一段关于四季的视频，引导学生回忆四季名称和天气特点。', '教师提问：What season do you like? Why? 学生回答。']}",
+                "{'time': '10分钟', 'content': '新知呈现', 'activities': ['教师展示四季图片，复习四季名称和天气词汇。', \"教师教授 because 的用法，举例说明：I like spring because it's warm and flowers are blooming. 学生跟读并模仿。\"]}",
+                "{'time': '15分钟', 'content': '操练与实践', 'activities': ['教师分发任务单，要求学生选择一个季节，描述他们为什么喜欢这个季节，并使用 because 表达原因。', '学生分组讨论，教师巡视指导。', '小组展示，其他学生评价。']}",
+                "{'time': '10分钟', 'content': '巩固与拓展', 'activities': ['教师组织学生进行角色扮演活动，模拟在不同季节的场景中进行对话，如在春天去公园野餐，夏天去海边游泳等。', '学生分角色练习对话，教师点评。']}",
+                "{'time': '5分钟', 'content': '课堂小结', 'activities': ['教师总结本节课的重点内容：用完整的句子描述喜好和原因，使用 because 表达理由。', '学生自我反思，总结本节课的收获。']}"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "教师通过课堂提问和小组展示，观察学生是否能用完整的句子描述喜好和原因。",
+                "教师通过角色扮演活动，评估学生是否能准确运用季节和天气词汇进行交流。",
+                "教师通过课堂观察和学生自评，了解学生的学习态度和参与度。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "学生完成任务单上的练习，描述他们最喜欢的季节和原因。",
+                "学生回家后与家人讨论最喜欢的季节，并用英语表达理由。"
+              ]
+            }
+          ],
+          "sourceNote": "依据《义务教育英语课程标准（2022年版）》一级目标，结合小学五年级学生的学习特点和已有知识水平进行设计。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1412,
+          "timeAllocations": 5,
+          "ruleScore": 70.1
+        }
+      },
+      "workflow": {
+        "latencyMs": 122922.0,
+        "llmCalls": 4,
+        "revisionCount": 1,
+        "stoppedBy": "max_revisions",
+        "criticScore": 82.0,
+        "criticSource": "llm",
+        "draftSource": "llm",
+        "error": null,
+        "draft": {
+          "title": "My favourite season",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "学生能够用完整的句子表达自己对季节的喜好及原因。",
+                "学生能够使用 because 表达理由。",
+                "学生能够用英语描述四季和常见天气词汇。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "重点：学生能够用完整的句子表达自己对季节的喜好及原因。",
+                "难点：学生能够使用 because 表达理由。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已掌握四季和常见天气词汇，但用完整句子描述喜好和原因时容易只会说 I like...。"
+            },
+            {
+              "heading": "教学过程",
+              "bullets": [
+                "{'time': '5分钟', 'content': '导入新课', 'activities': ['教师展示四季图片，引导学生复习四季和常见天气词汇。', '教师提问：What is your favourite season? Why? 学生用 I like...回答，教师纠正不完整的句子。']}",
+                "{'time': '10分钟', 'content': '新知学习', 'activities': ['教师讲解 because 的用法，举例说明：I like summer because I can go swimming。']}",
+                "{'time': '15分钟', 'content': '小组活动', 'activities': ['教师分组，每组讨论并用完整的句子表达对季节的喜好及原因。', '每组派代表分享，其他组员补充或提问。']}",
+                "{'time': '10分钟', 'content': '巩固练习', 'activities': ['教师提供不同季节的图片，学生用完整的句子描述并给出理由。', '教师提供不同原因的图片，学生用 because 表达理由。']}",
+                "{'time': '5分钟', 'content': '总结', 'activities': ['教师总结本课知识点，强调使用 because 的重要性。']}"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "通过课堂提问和小组讨论，观察学生是否能用完整的句子表达喜好及原因。",
+                "通过练习环节，检查学生对 because 的掌握情况。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "学生回家后用英语描述自己最喜欢的季节及原因，并用 because 表达理由。",
+                "学生准备下节课的小组展示。"
+              ]
+            }
+          ],
+          "sourceNote": "依据《义务教育英语课程标准（2022年版）》一级：能围绕季节话题用简单句交流喜好及原因，在语境中运用 because 表达理由。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1226,
+          "timeAllocations": 5,
+          "ruleScore": 69.4
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "ok": true,
+            "latencyMs": 0.0,
+            "detail": "hits=0"
+          },
+          {
+            "node": "draft",
+            "ok": true,
+            "latencyMs": 39396.6,
+            "detail": "source=llm sections=6"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 23938.1,
+            "detail": "overall=82.0 source=llm issues=1"
+          },
+          {
+            "node": "revise",
+            "ok": true,
+            "latencyMs": 37949.2,
+            "detail": "round=1 changed=True"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 21602.3,
+            "detail": "overall=82.0 source=llm issues=1"
+          }
+        ],
+        "critiques": [
+          {
+            "round": 1,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "缺少针对学生容易只会说 I like...的问题的具体练习"
+            ]
+          },
+          {
+            "round": 2,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "缺少针对学生容易只会说 I like...的问题的具体练习"
+            ]
+          }
+        ]
+      },
+      "judge": {
+        "winner": "single",
+        "scores": {
+          "single": 85,
+          "workflow": 75
+        },
+        "reason": "A目标更明确，活动设计更具体，评价闭环更完整。",
+        "swapped": false,
+        "latencyMs": 9424.1
+      },
+      "repeat": 2
+    },
+    {
+      "topic": {
+        "id": "qin",
+        "subject": "历史",
+        "grade": "初中七年级",
+        "topic": "秦统一中国",
+        "duration": "1课时",
+        "studentProfile": "学生知道秦始皇统一六国，但对统一后采取的措施及其历史作用缺乏整体认识。",
+        "textbookContext": "统编版七年级上册第三单元：知道秦统一中国的史实，理解中央集权制度、统一文字货币度量衡等措施对巩固统一的作用。"
+      },
+      "single": {
+        "latencyMs": 39155.1,
+        "llmCalls": 1,
+        "source": "llm",
+        "error": null,
+        "draft": {
+          "title": "秦统一中国",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "了解秦统一中国的具体史实，包括时间、人物和过程。",
+                "理解中央集权制度、统一文字货币度量衡等措施对巩固统一的作用。",
+                "分析秦朝统一对中国历史的影响，提升历史分析能力。",
+                "培养学生的史料分析和归纳总结能力。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "重点：秦统一中国的具体史实和巩固统一的措施。",
+                "难点：理解中央集权制度、统一文字货币度量衡等措施对巩固统一的作用。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "bullets": [
+                "学生已经了解秦始皇统一六国的基本史实。",
+                "学生对秦朝巩固统一的措施缺乏整体认识。",
+                "学生具备一定的历史分析能力，但需要进一步提升。"
+              ]
+            },
+            {
+              "heading": "教学过程",
+              "body": "本节课采用讲授法、讨论法和案例分析法相结合的教学方法。"
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "课堂表现评价：教师根据学生在课堂上的参与度、讨论表现和回答问题的情况进行评价。",
+                "作业评价：教师根据学生完成课堂练习的情况进行评价。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "完成课后习题，巩固本节课所学知识。",
+                "查阅相关资料，撰写一篇关于秦朝巩固统一措施的小论文。"
+              ]
+            }
+          ],
+          "sourceNote": "依据统编版七年级上册第三单元教学内容，结合学生学情进行设计。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 681,
+          "timeAllocations": 0,
+          "ruleScore": 67.4
+        }
+      },
+      "workflow": {
+        "latencyMs": 112383.8,
+        "llmCalls": 4,
+        "revisionCount": 1,
+        "stoppedBy": "max_revisions",
+        "criticScore": 82.0,
+        "criticSource": "llm",
+        "draftSource": "llm",
+        "error": null,
+        "draft": {
+          "title": "秦统一中国",
+          "sections": [
+            {
+              "heading": "教学目标",
+              "bullets": [
+                "了解秦统一六国的具体时间及过程。",
+                "理解中央集权制度、统一文字货币度量衡等措施对巩固统一的作用。",
+                "分析秦朝统一中国的历史意义。",
+                "培养学生的历史分析能力和逻辑思维能力。"
+              ]
+            },
+            {
+              "heading": "教学重难点",
+              "bullets": [
+                "重点：秦统一中国的史实及巩固统一的措施。",
+                "难点：理解中央集权制度、统一文字货币度量衡等措施对巩固统一的作用。"
+              ]
+            },
+            {
+              "heading": "学情分析",
+              "body": "学生已经了解秦始皇统一六国的基本史实，但对统一后采取的具体措施及其历史作用缺乏整体认识。"
+            },
+            {
+              "heading": "教学过程",
+              "bullets": [
+                "{'time': '5分钟', 'content': '导入新课', 'activities': ['教师提问：秦始皇统一六国的具体时间是什么时候？']}",
+                "{'time': '10分钟', 'content': '讲授秦统一六国的具体过程', 'activities': ['教师讲解：秦始皇统一六国的具体过程，包括时间、人物、战争等。', '教师提问：秦始皇统一六国后，采取了哪些巩固统一的措施？']}",
+                "{'time': '15分钟', 'content': '讲授巩固统一的措施及作用', 'activities': ['教师讲解：中央集权制度、统一文字货币度量衡等措施的具体内容及其作用。', '教师提问：这些措施对秦朝的统一和稳定起到了什么作用？']}",
+                "{'time': '10分钟', 'content': '课堂讨论', 'activities': ['教师组织学生分组讨论：秦朝统一中国的历史意义。', '每组派代表发言，其他同学可以补充或提出问题。', '教师进行即时反馈，评价学生参与度和讨论质量。']}",
+                "{'time': '5分钟', 'content': '总结', 'activities': ['教师总结：秦朝统一中国的历史意义及巩固统一的措施。']}"
+              ]
+            },
+            {
+              "heading": "评价设计",
+              "bullets": [
+                "课堂提问：根据课堂提问的回答情况，评价学生对秦统一六国的具体时间及过程的掌握程度。",
+                "课堂讨论：根据学生的发言情况，评价学生的历史分析能力和逻辑思维能力。",
+                "作业：布置相关习题，评价学生对巩固统一措施的理解程度。"
+              ]
+            },
+            {
+              "heading": "作业设计",
+              "bullets": [
+                "完成课后习题：秦朝统一中国的具体措施及其作用。",
+                "查阅资料，了解秦朝统一中国后对后世的影响。"
+              ]
+            }
+          ],
+          "sourceNote": "依据统编版七年级上册第三单元教材内容和课标要求，结合通用教学法编写。"
+        },
+        "metrics": {
+          "headingsPresent": 6,
+          "headingsTotal": 6,
+          "totalChars": 1209,
+          "timeAllocations": 5,
+          "ruleScore": 69.4
+        },
+        "trace": [
+          {
+            "node": "retrieve",
+            "ok": true,
+            "latencyMs": 0.0,
+            "detail": "hits=0"
+          },
+          {
+            "node": "draft",
+            "ok": true,
+            "latencyMs": 43247.7,
+            "detail": "source=llm sections=6"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 13457.1,
+            "detail": "overall=82.0 source=llm issues=1"
+          },
+          {
+            "node": "revise",
+            "ok": true,
+            "latencyMs": 41904.8,
+            "detail": "round=1 changed=True"
+          },
+          {
+            "node": "critic",
+            "ok": true,
+            "latencyMs": 13741.6,
+            "detail": "overall=82.0 source=llm issues=2"
+          }
+        ],
+        "critiques": [
+          {
+            "round": 1,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "缺少过程性评价环节"
+            ]
+          },
+          {
+            "round": 2,
+            "overallScore": 82.0,
+            "source": "llm",
+            "issues": [
+              "课堂讨论环节缺少具体问题引导",
+              "课堂讨论环节缺少具体问题引导"
+            ]
+          }
+        ]
+      },
+      "judge": {
+        "winner": "workflow",
+        "scores": {
+          "single": 75,
+          "workflow": 85
+        },
+        "reason": "教案A目标明确，活动设计具体，评价闭环，更符合学情。",
+        "swapped": true,
+        "latencyMs": 8720.0
+      },
+      "repeat": 2
+    }
+  ],
+  "summary": {
+    "samples": 10,
+    "judgeWins": {
+      "single": 3,
+      "workflow": 7,
+      "tie": 0,
+      "unknown": 0,
+      "error": 0
+    },
+    "avgJudgeScoreSingle": 82.8,
+    "avgJudgeScoreWorkflow": 85.3,
+    "avgLatencyMsSingle": 36294.5,
+    "avgLatencyMsWorkflow": 112690.1,
+    "avgLlmCallsSingle": 1.0,
+    "avgLlmCallsWorkflow": 4.0,
+    "workflowRevisedCount": 10,
+    "avgCriticScoreBefore": 81.4,
+    "avgCriticScoreAfter": 81.6
+  }
+}

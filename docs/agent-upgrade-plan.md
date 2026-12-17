@@ -148,7 +148,7 @@ YiShiXun/
 
 - 主导 YiShiXun 后端 Agent 化改造：保留 Node BFF，新增 **Python FastAPI + LangGraph** Agent Runtime，实现师生课堂多智能体编排（Supervisor + `Send` 并行学生 Actor + Observer），支持**中断/恢复/指令注入**（`interrupt/resume` + checkpointer）与断点重放；Node 通过 `AGENT_RUNTIME` 开关增量切换，失败自动回退旧链。
 - 重构 RAG 链路：数据清洗 → 结构感知父子切片 → bge-m3 向量 + BM25 混合检索（RRF / 拒答 / MMR）→ 引用；自建 **24 条中文黄金集**，Recall@5 从 94.4% → **100%**，MRR@5 0.817 → **0.907**，nDCG@5 0.849 → **0.931**，无答案拒答准确率 16.7% → **100%**（0 误拒）。
-- 建立真实模型评测与复盘体系：**promptfoo** 四套配置 + 可复现 A/B 脚本（本地 Ollama qwen2.5:7b，零 API 成本）；课堂 node vs python 同题 3 轮：均轮 19.7s → 11.6s，盲评 2:1，并在过程中定位修复“python 调度只选 1 人”的真实缺陷；备课反思闭环经三轮实验**证实未带来可测质量提升**（阈值 85 触发 3/3 修订但盲评单次 2:1、耗时约 3 倍），据此校准评审提示词并保留保守默认；记忆开/关盲评 2:1、延迟无显著差异（以上 A/B 均 n=3，如实标注为弱信号）。
+- 建立真实模型评测与复盘体系：**promptfoo** 四套配置 + 可复现 A/B 脚本（本地 Ollama qwen2.5:7b，零 API 成本）；课堂 node vs python 同题 3 轮：均轮 19.7s → 11.6s，盲评 2:1，并在过程中定位修复“python 调度只选 1 人”的真实缺陷；备课反思闭环在 7B 自评下未显收益，扩到 5 课题 × 2 重复并换独立 14B 评委后盲评 7:3 胜（均分 82.8→85.3）但耗时 3.1 倍、n=10 不显著，据此校准评审提示词并保留保守默认阈值；记忆开/关盲评 2:1、延迟无显著差异（以上 A/B 均 n=3，如实标注为弱信号）。
 - 工程与解耦：TS + Python 双栈、uv / pytest / ruff、OpenAPI、GitHub Actions CI；MCP Server + Client 解耦工具（Python 官 SDK 联调列出 Node 7 个工具并调用）；长期记忆 AsyncSqliteStore（置信度过滤/去重/容量淘汰/可查可删）+ 每 4 轮增量摘要。
 
 ---

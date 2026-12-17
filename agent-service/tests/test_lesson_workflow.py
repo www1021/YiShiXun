@@ -43,10 +43,13 @@ class LessonFakeLlm:
     provider = "fake"
     model = "fake-model"
 
-    def __init__(self, *, scores=None, fail=False, revise_title="修订版：分数的意义 教学设计"):
+    def __init__(
+        self, *, scores=None, fail=False, revise_title="修订版：分数的意义 教学设计", force_issues=False
+    ):
         self.scores = list(scores or [70, 92])
         self.fail = fail
         self.revise_title = revise_title
+        self.force_issues = force_issues
         self.calls = []
         self.critic_calls = 0
 
@@ -68,8 +71,12 @@ class LessonFakeLlm:
                     {"name": "评价闭环", "score": score, "comment": "评价一致"},
                     {"name": "可操作性", "score": score, "comment": "可落地"},
                 ],
-                "issues": ["教学过程时间分配还不够具体"] if score < 85 else [],
-                "suggestions": ["为每个环节补充师生活动"] if score < 85 else [],
+                "issues": ["教学过程时间分配还不够具体"]
+                if score < 85 or self.force_issues
+                else [],
+                "suggestions": ["为每个环节补充师生活动"]
+                if score < 85 or self.force_issues
+                else [],
             }
         if "修改专家" in system:
             return make_draft(title=self.revise_title)
@@ -176,3 +183,119 @@ async def test_lesson_api_and_sse_stream():
         assert done_data["draft"]["title"].startswith("修订版")
         assert done_data["stoppedBy"] == "quality_met"
         assert len(done_data["trace"]) == 5
+
+
+def _parse_sse(raw: str) -> list[tuple[str, dict]]:
+    parsed: list[tuple[str, dict]] = []
+    current_event: str | None = None
+    for line in raw.splitlines():
+        if line.startswith("event: "):
+            current_event = line[7:]
+        elif line.startswith("data: ") and current_event:
+            parsed.append((current_event, json.loads(line[6:])))
+    return parsed
+
+
+async def test_refine_mode_reviews_existing_draft_then_revises():
+    llm = LessonFakeLlm(scores=[68, 90])
+    graph = build_lesson_graph(llm=llm, search=fake_search)
+    current = make_draft(title="旧版：分数的意义 教学设计")
+    result = await graph.ainvoke(
+        build_initial_state(LESSON_INPUT, mode="refine", current_draft=current, max_revisions=1)
+    )
+
+    assert [step["node"] for step in result["trace"]] == ["retrieve", "critic", "revise", "critic"]
+    assert result["revisionCount"] == 1
+    assert [item["overallScore"] for item in result["critiques"]] == [68.0, 90.0]
+    assert result["draft"]["title"].startswith("修订版")
+    assert result["stoppedBy"] == "quality_met"
+    # 优化模式不重新写初稿，只对现有教案评审与修订。
+    assert all("资深教研员" not in call["system"] for call in llm.calls)
+    critic_prompt = next(call["prompt"] for call in llm.calls if "评审专家" in call["system"])
+    assert "旧版：分数的意义 教学设计" in critic_prompt
+
+
+async def test_refine_mode_skips_revision_when_draft_is_high_score_and_issue_free():
+    llm = LessonFakeLlm(scores=[92])
+    graph = build_lesson_graph(llm=llm, search=None)
+    current = make_draft(title="旧版：分数的意义 教学设计")
+    result = await graph.ainvoke(
+        build_initial_state(LESSON_INPUT, mode="refine", current_draft=current)
+    )
+
+    assert result["revisionCount"] == 0
+    assert result["draft"]["title"] == "旧版：分数的意义 教学设计"
+    assert result["stoppedBy"] == "quality_met"
+    assert [step["node"] for step in result["trace"]] == ["retrieve", "critic"]
+    assert llm.critic_calls == 1
+
+
+async def test_refine_mode_revises_high_score_draft_when_issues_exist():
+    llm = LessonFakeLlm(scores=[82, 90], force_issues=True)
+    graph = build_lesson_graph(llm=llm, search=None)
+    result = await graph.ainvoke(
+        build_initial_state(LESSON_INPUT, mode="refine", current_draft=make_draft())
+    )
+
+    assert result["revisionCount"] == 1
+    assert result["draft"]["title"].startswith("修订版")
+    assert [step["node"] for step in result["trace"]] == ["retrieve", "critic", "revise", "critic"]
+    assert result["lastRevisionChanged"] is True
+
+
+async def test_refine_api_requires_current_draft_and_streams_rich_steps():
+    llm = LessonFakeLlm(scores=[70, 92])
+    app = FastAPI()
+    app.state.lesson_workflow = build_lesson_graph(llm=llm, search=fake_search)
+    app.state.lesson_llm = llm
+    app.include_router(router)
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        bad = await client.post(
+            "/agent/lesson/draft", json={"input": LESSON_INPUT, "mode": "refine"}
+        )
+        assert bad.status_code == 422
+
+        response = await client.post(
+            "/agent/lesson/draft",
+            json={
+                "input": LESSON_INPUT,
+                "mode": "refine",
+                "currentDraft": make_draft(title="旧版：分数的意义"),
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["mode"] == "refine"
+        assert body["draft"]["title"].startswith("修订版")
+
+        llm.critic_calls = 0
+        async with client.stream(
+            "POST",
+            "/agent/lesson/draft/stream",
+            json={
+                "input": LESSON_INPUT,
+                "mode": "refine",
+                "currentDraft": make_draft(title="旧版：分数的意义"),
+            },
+        ) as stream_response:
+            raw = "".join([chunk async for chunk in stream_response.aiter_text()])
+
+    events = _parse_sse(raw)
+    step_events = [payload for event, payload in events if event == "step"]
+    assert [payload["node"] for payload in step_events] == [
+        "retrieve",
+        "critic",
+        "revise",
+        "critic",
+        "finalize",
+    ]
+    critic_steps = [payload for payload in step_events if payload["node"] == "critic"]
+    assert [payload["round"] for payload in critic_steps] == [1, 2]
+    assert [payload["score"] for payload in critic_steps] == [70.0, 92.0]
+    assert critic_steps[0]["issues"] == 1
+    finalize = next(payload for payload in step_events if payload["node"] == "finalize")
+    assert finalize["stoppedBy"] == "quality_met"
+    assert finalize["score"] == 92.0
+    assert finalize["revisionCount"] == 1

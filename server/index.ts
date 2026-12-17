@@ -24,7 +24,12 @@ import { toNodeHandler } from "@modelcontextprotocol/node";
 import { callAgentService, checkAgentServiceStatus, getAgentRuntimeMode } from "./agentClient.js";
 import { syncPythonClassroomControl } from "./classroom/pythonClassroomRuntime.js";
 import { isPythonAgentRuntime } from "./classroom/pythonClassroomRuntime.js";
-import { runPythonLessonWorkflow } from "./lessonWorkflowClient.js";
+import {
+  streamPythonLessonWorkflow,
+  runPythonLessonWorkflow,
+  type LessonWorkflowMeta,
+  type PythonLessonStepEvent
+} from "./lessonWorkflowClient.js";
 import { createClassroomMcpServer } from "./mcp/classroomMcp.js";
 import {
   ClassroomService,
@@ -193,6 +198,147 @@ const lessonPlanStreamRefineSteps: StreamPhaseStep[] = [
     detail: "服务端正在更新历史记录、评价和最终结果。"
   }
 ];
+
+// Python LangGraph 备课工作流的真实节点进度（生成模式：初稿 → 评审 → 修订 → 复评）。
+const pythonLessonGenerateSteps: StreamPhaseStep[] = [
+  {
+    id: "py-context",
+    label: "理解课程信息",
+    detail: "已读取学科、年级、课题与学情信息。"
+  },
+  {
+    id: "py-retrieve",
+    label: "检索课标与教材依据",
+    detail: "正在检索知识库中的课程标准、教材片段与优秀课例。"
+  },
+  {
+    id: "py-draft",
+    label: "撰写教案初稿",
+    detail: "教案智能体正在按教学目标、重难点、学情、过程、评价、作业组织初稿。"
+  },
+  {
+    id: "py-critic-1",
+    label: "教研评审打分",
+    detail: "评审智能体将从目标对齐、学情适配、活动设计、评价闭环、可操作性五个维度打分。"
+  },
+  {
+    id: "py-revise",
+    label: "按评审意见修订",
+    detail: "评审未达标时，将针对具体问题修订教案。"
+  },
+  {
+    id: "py-critic-2",
+    label: "复审修订稿",
+    detail: "评审智能体将复核修订稿是否解决上一轮问题。"
+  },
+  {
+    id: "py-finalize",
+    label: "定稿教案",
+    detail: "整合评审与修订结果，确定最终教案。"
+  },
+  {
+    id: "py-diagnose",
+    label: "诊断薄弱维度",
+    detail: "服务端正在计算目标、学情、活动、互动、反思和育人维度。"
+  },
+  {
+    id: "py-save",
+    label: "保存训练结果",
+    detail: "服务端正在保存历史记录、评价和知识库引用。"
+  }
+];
+
+// 优化模式：先诊断现有教案，再强制至少一轮修订并复评。
+const pythonLessonRefineSteps: StreamPhaseStep[] = [
+  {
+    id: "py-context",
+    label: "读取当前教案",
+    detail: "已读取上一版教案、诊断问题与课程信息。"
+  },
+  {
+    id: "py-retrieve",
+    label: "复核课标与教材依据",
+    detail: "正在重新检索知识库，为优化提供依据。"
+  },
+  {
+    id: "py-critic-1",
+    label: "诊断当前教案问题",
+    detail: "评审智能体正在找出当前教案最值得改进的具体问题。"
+  },
+  {
+    id: "py-revise",
+    label: "按评审意见优化",
+    detail: "修改智能体正在逐条回应评审问题，生成优化稿。"
+  },
+  {
+    id: "py-critic-2",
+    label: "复评优化稿",
+    detail: "评审智能体正在复核优化稿的得分与问题。"
+  },
+  {
+    id: "py-finalize",
+    label: "定稿优化教案",
+    detail: "整合优化结果，确定最终教案。"
+  },
+  {
+    id: "py-diagnose",
+    label: "重新诊断评分",
+    detail: "服务端正在检查优化稿是否回应薄弱维度。"
+  },
+  {
+    id: "py-save",
+    label: "保存优化结果",
+    detail: "服务端正在更新历史记录、评价和最终结果。"
+  }
+];
+
+type PythonLessonProgressTracker = {
+  emit: (activeId: string) => void;
+  complete: (stepId: string, detail?: string) => void;
+  detail: (stepId: string, detail: string) => void;
+  isCompleted: (stepId: string) => boolean;
+};
+
+function createPythonLessonProgress(
+  response: express.Response,
+  mode: "generate" | "refine"
+): PythonLessonProgressTracker {
+  const defs = mode === "generate" ? pythonLessonGenerateSteps : pythonLessonRefineSteps;
+  const details = new Map<string, string>();
+  const completed = new Set<string>();
+  const emit = (activeId: string) => {
+    const steps = defs.map((step) => ({
+      ...step,
+      detail: details.get(step.id) ?? step.detail
+    }));
+    const active = steps.find((step) => step.id === activeId) ?? steps[0];
+    writeSse(response, "phase", {
+      stepId: active.id,
+      label: active.label,
+      detail: active.detail,
+      steps,
+      activeStepId: active.id,
+      completedStepIds: defs
+        .filter((step) => completed.has(step.id))
+        .map((step) => step.id)
+    });
+  };
+  return {
+    emit,
+    complete(stepId, detail) {
+      completed.add(stepId);
+      if (detail) {
+        details.set(stepId, detail);
+      }
+    },
+    detail(stepId, detail) {
+      details.set(stepId, detail);
+    },
+    isCompleted(stepId) {
+      return completed.has(stepId);
+    }
+  };
+}
 
 const reflectionStreamGenerateSteps: StreamPhaseStep[] = [
   {
@@ -2802,6 +2948,107 @@ function buildConversationTitle(messages: StoredChatMessage[]) {
   return text.length > 28 ? `${text.slice(0, 28)}...` : text;
 }
 
+function applyPythonLessonStep(
+  tracker: PythonLessonProgressTracker,
+  mode: "generate" | "refine",
+  step: PythonLessonStepEvent
+) {
+  switch (step.node) {
+    case "retrieve": {
+      if (typeof step.hits === "number") {
+        tracker.detail(
+          "py-retrieve",
+          step.hits > 0
+            ? `检索到 ${step.hits} 条知识库依据`
+            : "知识库未命中，将依据通用教学法撰写"
+        );
+      }
+      tracker.emit("py-retrieve");
+      return;
+    }
+    case "draft": {
+      tracker.complete("py-retrieve");
+      tracker.detail(
+        "py-draft",
+        typeof step.sections === "number" && step.sections > 0
+          ? `已生成初稿，共 ${step.sections} 个章节`
+          : "已生成教案初稿"
+      );
+      tracker.emit("py-draft");
+      return;
+    }
+    case "critic": {
+      const round = step.round ?? 1;
+      if (round <= 1) {
+        tracker.complete("py-context");
+        tracker.complete("py-retrieve");
+        if (mode === "generate") {
+          tracker.complete("py-draft");
+        }
+      } else {
+        tracker.complete("py-revise");
+      }
+      const target = round <= 1 ? "py-critic-1" : "py-critic-2";
+      const issues = typeof step.issues === "number" ? step.issues : 0;
+      const score = typeof step.score === "number" ? step.score : undefined;
+      tracker.detail(
+        target,
+        score !== undefined
+          ? `评审得分 ${score} 分${
+              issues > 0 ? `，指出 ${issues} 条可改进问题` : "，未发现明显问题"
+            }`
+          : "已完成教研评审"
+      );
+      tracker.emit(target);
+      return;
+    }
+    case "revise": {
+      tracker.complete("py-critic-1");
+      const round = step.round ?? 1;
+      tracker.detail(
+        "py-revise",
+        step.changed === false
+          ? `第 ${round} 轮修订未改动内容，原稿已较完善`
+          : `已完成第 ${round} 轮修订`
+      );
+      tracker.emit("py-revise");
+      return;
+    }
+    case "finalize": {
+      tracker.complete("py-context");
+      tracker.complete("py-retrieve");
+      if (mode === "generate") {
+        tracker.complete("py-draft");
+      }
+      tracker.complete("py-critic-1");
+      if (!tracker.isCompleted("py-revise")) {
+        tracker.complete("py-revise", "评审达标，无需修订");
+        tracker.complete("py-critic-2", "评审达标，无需复审");
+      } else {
+        tracker.complete("py-critic-2");
+      }
+      const score = typeof step.score === "number" ? step.score : undefined;
+      const revisionCount = step.revisionCount ?? 0;
+      tracker.detail(
+        "py-finalize",
+        step.stoppedBy === "quality_met"
+          ? revisionCount > 0
+            ? `评审达标${score !== undefined ? `（${score} 分）` : ""}，教案已定稿`
+            : `评审达标${score !== undefined ? `（${score} 分）` : ""}，原稿已较完善，无需修订`
+          : step.stoppedBy === "max_revisions"
+            ? `已完成 ${revisionCount} 轮修订${
+                score !== undefined ? `，定稿得分 ${score} 分` : ""
+              }`
+            : "教案已定稿"
+      );
+      tracker.emit("py-finalize");
+      return;
+    }
+    default:
+      return;
+  }
+}
+
 async function streamLessonPlanRequest(
   request: express.Request,
   response: express.Response,
@@ -2852,37 +3099,111 @@ async function streamLessonPlanRequest(
         }
       },
       async (observation) => {
-        writeStreamPhase(response, phaseSteps, 0);
-        const citations = (
-          await searchKnowledge({
-            query: buildLessonPlanSearchQuery(input),
-            knowledgeBaseIds: input.knowledgeBaseIds,
-            topK: 4
-          })
-        ).map(toStoredCitation);
+        const usePython =
+          isPythonAgentRuntime() && (mode === "generate" || Boolean(currentDraft));
+        let citations: StoredCitation[];
+        let draft: LessonPlanDraft;
+        let streamedCharacterCount = 0;
+        let workflowMeta: LessonWorkflowMeta | undefined;
+        let pythonProgress: PythonLessonProgressTracker | null = null;
 
-        for (const citation of citations) {
-          writeSse(response, "citation", citation);
+        if (usePython) {
+          const tracker = createPythonLessonProgress(response, mode);
+          pythonProgress = tracker;
+          tracker.emit("py-context");
+          citations = (
+            await searchKnowledge({
+              query: buildLessonPlanSearchQuery(input),
+              knowledgeBaseIds: input.knowledgeBaseIds,
+              topK: 4
+            })
+          ).map(toStoredCitation);
+          for (const citation of citations) {
+            writeSse(response, "citation", citation);
+          }
+          tracker.complete("py-context");
+          tracker.detail(
+            "py-retrieve",
+            citations.length
+              ? `已找到 ${citations.length} 条课标/教材参考，正在交给备课智能体`
+              : "知识库未命中，将依据通用教学法撰写"
+          );
+          tracker.emit("py-retrieve");
+
+          try {
+            const result = await streamPythonLessonWorkflow(
+              input,
+              { mode, currentDraft },
+              {
+                signal: abortController.signal,
+                onStep(step) {
+                  applyPythonLessonStep(tracker, mode, step);
+                }
+              }
+            );
+            draft = result.draft;
+            workflowMeta = result.meta;
+          } catch (error) {
+            console.warn(
+              "[lesson-workflow] Python 备课工作流失败，回退 Node 教案链:",
+              error instanceof Error ? error.message : error
+            );
+            pythonProgress = null;
+            writeStreamPhase(response, phaseSteps, 1);
+            writeStreamPhase(response, phaseSteps, 2);
+            draft = await createStreamingLessonPlanDraftWithOptionalAi({
+              input,
+              citations,
+              currentDraft,
+              mode,
+              signal: abortController.signal,
+              onDelta(content) {
+                streamedCharacterCount += content.length;
+                writeSse(response, "delta", { content });
+              },
+              onThinkingDelta(content) {
+                writeSse(response, "thinking_delta", { content });
+              }
+            });
+          }
+        } else {
+          writeStreamPhase(response, phaseSteps, 0);
+          citations = (
+            await searchKnowledge({
+              query: buildLessonPlanSearchQuery(input),
+              knowledgeBaseIds: input.knowledgeBaseIds,
+              topK: 4
+            })
+          ).map(toStoredCitation);
+
+          for (const citation of citations) {
+            writeSse(response, "citation", citation);
+          }
+
+          writeStreamPhase(response, phaseSteps, 1);
+          draft = await createStreamingLessonPlanDraftWithOptionalAi({
+            input,
+            citations,
+            currentDraft,
+            mode,
+            signal: abortController.signal,
+            onDelta(content) {
+              streamedCharacterCount += content.length;
+              writeSse(response, "delta", { content });
+            },
+            onThinkingDelta(content) {
+              writeSse(response, "thinking_delta", { content });
+            }
+          });
+
+          writeStreamPhase(response, phaseSteps, 2);
         }
 
-        writeStreamPhase(response, phaseSteps, 1);
-        let streamedCharacterCount = 0;
-        const draft = await createStreamingLessonPlanDraftWithOptionalAi({
-          input,
-          citations,
-          currentDraft,
-          mode,
-          signal: abortController.signal,
-          onDelta(content) {
-            streamedCharacterCount += content.length;
-            writeSse(response, "delta", { content });
-          },
-          onThinkingDelta(content) {
-            writeSse(response, "thinking_delta", { content });
-          }
-        });
-
-        writeStreamPhase(response, phaseSteps, 2);
+        if (pythonProgress) {
+          pythonProgress.complete("py-finalize");
+          pythonProgress.detail("py-diagnose", "正在核对目标、学情、活动、评价等维度");
+          pythonProgress.emit("py-diagnose");
+        }
         const diagnostic = diagnoseLessonPlanDraft(draft, citations);
         const comparison = compareLessonPlanDrafts({
           previousDraft: currentDraft,
@@ -2896,7 +3217,13 @@ async function streamLessonPlanRequest(
           citations
         );
 
-        writeStreamPhase(response, phaseSteps, 3);
+        if (pythonProgress) {
+          pythonProgress.complete("py-diagnose");
+          pythonProgress.detail("py-save", "正在保存训练记录与引用");
+          pythonProgress.emit("py-save");
+        } else {
+          writeStreamPhase(response, phaseSteps, 3);
+        }
         await saveLessonPlanTraining({
           conversationId,
           input,
@@ -2907,7 +3234,11 @@ async function streamLessonPlanRequest(
           comparison
         });
 
-        writeStreamPhase(response, phaseSteps, 4);
+        if (pythonProgress) {
+          pythonProgress.complete("py-save");
+        } else {
+          writeStreamPhase(response, phaseSteps, 4);
+        }
         writeSse(response, "evaluation", evaluation);
         writeSse(response, "done", {
           conversationId,
@@ -2924,7 +3255,15 @@ async function streamLessonPlanRequest(
             title: draft.title,
             citationCount: citations.length,
             overallScore: evaluation.overallScore,
-            streamedCharacterCount
+            streamedCharacterCount,
+            workflow: workflowMeta
+              ? {
+                  source: "python-workflow",
+                  revisionCount: workflowMeta.revisionCount,
+                  overallScore: workflowMeta.overallScore,
+                  stoppedBy: workflowMeta.stoppedBy
+                }
+              : undefined
           }
         });
         recordTrainingEvaluationScores(observation, evaluation);
@@ -3079,12 +3418,16 @@ async function createLessonPlanDraftWithOptionalAi({
       }
     },
     async (observation) => {
-      if (isPythonAgentRuntime() && mode === "generate") {
+      if (isPythonAgentRuntime() && (mode === "generate" || currentDraft)) {
         try {
-          const { draft: pythonDraft, meta } = await runPythonLessonWorkflow(input);
+          const { draft: pythonDraft, meta } = await runPythonLessonWorkflow(input, {
+            mode,
+            currentDraft
+          });
           observation.update({
             output: {
               source: "python-workflow",
+              mode,
               title: pythonDraft.title,
               sectionCount: pythonDraft.sections.length,
               revisionCount: meta.revisionCount,
@@ -3191,27 +3534,8 @@ async function createStreamingLessonPlanDraftWithOptionalAi({
       }
     },
     async (observation) => {
-      if (isPythonAgentRuntime() && mode === "generate") {
-        try {
-          const { draft: pythonDraft, meta } = await runPythonLessonWorkflow(input);
-          observation.update({
-            output: {
-              source: "python-workflow",
-              title: pythonDraft.title,
-              sectionCount: pythonDraft.sections.length,
-              revisionCount: meta.revisionCount,
-              overallScore: meta.overallScore,
-              stoppedBy: meta.stoppedBy
-            }
-          });
-          return pythonDraft;
-        } catch (error) {
-          console.warn(
-            "[lesson-workflow] Python 备课工作流失败，回退 Node 教案链:",
-            error instanceof Error ? error.message : error
-          );
-        }
-      }
+      // Python 备课工作流的流式分支在 streamLessonPlanRequest 中单独处理（需要逐节点推进度），
+      // 这里只保留 MiniMax 流式与本地模板回退。
       if (isMiniMaxLessonPlanConfigured()) {
         try {
           const aiDraft = await generateStreamingMiniMaxLessonPlanDraft({

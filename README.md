@@ -207,7 +207,7 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 ## 已知局限
 
 - 真实模型 A/B 样本较小（3 轮 / 3 课题、单次运行、同模型盲评），仅作方向性信号，不宣称统计显著；
-- 备课工作流目前只接入 Node `generate` 路径，`refine` 与流式教案仍走原链；
+- 默认运行时仍为 `node`；设为 `AGENT_RUNTIME=python` 后，教案的生成与优化（`generate` / `refine`）都走 Python LangGraph 工作流并推送逐节点进度（检索 → 初稿/诊断 → 评审打分 → 修订 → 复评 → 定稿），失败自动回退 Node 链；
 - 长期记忆召回基于关键词重叠而非向量，按 `student_type` 聚合而非学生个体；
 - 本地 7B 模型纯文本约 0.6–0.65s/字，长会话摘要与高并发未压测；
 - `/mcp` 与 `/api/classroom/control` 为本地开发 / 演示端点，当前未接入鉴权，请勿直接暴露公网。

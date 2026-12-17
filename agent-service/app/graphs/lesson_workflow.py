@@ -47,6 +47,7 @@ LESSON_REVISE_SYSTEM = """你是教学设计修改专家。请根据评审意见
 
 class LessonState(TypedDict, total=False):
     input: dict[str, Any]
+    mode: str
     knowledge: list[dict[str, Any]]
     draft: dict[str, Any]
     draftSource: str
@@ -56,6 +57,7 @@ class LessonState(TypedDict, total=False):
     maxRevisions: int
     qualityThreshold: float
     trace: Annotated[list[dict[str, Any]], operator.add]
+    lastRevisionChanged: bool
     stoppedBy: str
 
 
@@ -406,9 +408,15 @@ def build_lesson_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None
             detail += f" error={error[:80]}"
         return {
             "draft": revised,
+            "draftSource": "llm" if ok else (state.get("draftSource") or "current"),
             "revisionCount": round_no,
+            "lastRevisionChanged": changed,
             "trace": [{"node": "revise", "ok": ok, "latencyMs": latency, "detail": detail}],
         }
+
+    def route_after_retrieve(state: LessonState) -> str:
+        # 优化模式：先评审现有教案，再进入「按意见修订 → 复评」；生成模式：先写初稿。
+        return "critic" if state.get("mode") == "refine" else "draft"
 
     def route_after_critic(state: LessonState) -> str:
         critique_value = state.get("critique") or {}
@@ -416,6 +424,11 @@ def build_lesson_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None
         threshold = float(state.get("qualityThreshold") or 80)
         revisions = int(state.get("revisionCount") or 0)
         max_revisions = int(state.get("maxRevisions") or 0)
+        issues = critique_value.get("issues") or []
+        if state.get("mode") == "refine" and revisions == 0 and (score < threshold or issues):
+            # 用户主动点了「优化」：只要评审未达标或指出了具体问题，就至少修订一轮；
+            # 原稿已达标且没有可改进问题时不再空转。
+            return "revise"
         if score < threshold and revisions < max_revisions:
             return "revise"
         return "done"
@@ -441,7 +454,7 @@ def build_lesson_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None
     builder.add_node("revise", revise)
     builder.add_node("finalize", finalize)
     builder.add_edge(START, "retrieve")
-    builder.add_edge("retrieve", "draft")
+    builder.add_conditional_edges("retrieve", route_after_retrieve, {"critic": "critic", "draft": "draft"})
     builder.add_edge("draft", "critic")
     builder.add_conditional_edges("critic", route_after_critic, {"revise": "revise", "done": "finalize"})
     builder.add_edge("revise", "critic")
@@ -450,16 +463,28 @@ def build_lesson_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None
 
 
 def build_initial_state(
-    lesson_input: dict[str, Any], *, max_revisions: int = 1, quality_threshold: float = 80.0
+    lesson_input: dict[str, Any],
+    *,
+    max_revisions: int = 1,
+    quality_threshold: float = 80.0,
+    mode: str = "generate",
+    current_draft: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    normalized_mode = "refine" if mode == "refine" and isinstance(current_draft, dict) else "generate"
+    revisions = max(0, min(3, int(max_revisions)))
+    if normalized_mode == "refine":
+        revisions = max(1, revisions)
+    draft = sanitize_draft(current_draft, lesson_input) if normalized_mode == "refine" else {}
     return {
         "input": lesson_input,
-        "maxRevisions": max(0, min(3, int(max_revisions))),
+        "mode": normalized_mode,
+        "maxRevisions": revisions,
         "qualityThreshold": max(0.0, min(100.0, float(quality_threshold))),
         "revisionCount": 0,
         "knowledge": [],
         "critiques": [],
         "trace": [],
-        "draft": {},
+        "draft": draft,
+        "draftSource": "current" if normalized_mode == "refine" else "unknown",
         "stoppedBy": "completed",
     }

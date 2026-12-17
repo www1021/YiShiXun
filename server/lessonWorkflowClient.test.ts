@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import test from "node:test";
-import { mapPythonLessonResponse, runPythonLessonWorkflow } from "./lessonWorkflowClient.js";
-import type { LessonPlanInput } from "./lessonPlanService.js";
+import {
+  mapPythonLessonResponse,
+  runPythonLessonWorkflow,
+  streamPythonLessonWorkflow,
+  type PythonLessonStepEvent
+} from "./lessonWorkflowClient.js";
+import type { LessonPlanDraft, LessonPlanInput } from "./lessonPlanService.js";
 
 const INPUT: LessonPlanInput = {
   subject: "数学",
@@ -111,6 +116,142 @@ test("runPythonLessonWorkflow sends lesson input and parses response", async () 
     assert.equal(body.qualityThreshold, 80);
     assert.equal(draft.sections.length, 4);
     assert.equal(meta.revisionCount, 1);
+  } finally {
+    if (previousUrl === undefined) {
+      delete process.env.AGENT_SERVICE_URL;
+    } else {
+      process.env.AGENT_SERVICE_URL = previousUrl;
+    }
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+const CURRENT_DRAFT = {
+  title: "旧版：分数的意义 教学设计",
+  input: INPUT,
+  sections: [
+    { heading: "教学目标", bullets: ["理解单位“1”"] },
+    { heading: "学情分析", body: "学生对单位“1”理解不稳固。" },
+    { heading: "教学过程", bullets: ["导入 5 分钟"] }
+  ],
+  sourceNote: "旧版说明",
+  version: 1,
+  createdAt: "2026-12-17T00:00:00.000Z"
+} satisfies LessonPlanDraft;
+
+test("refine mode sends currentDraft and uses refine wording", async () => {
+  const received: Array<Record<string, unknown>> = [];
+  const server = createServer(async (request: IncomingMessage, response: ServerResponse) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    received.push(JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>);
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify(pythonResponse()));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const previousUrl = process.env.AGENT_SERVICE_URL;
+  process.env.AGENT_SERVICE_URL = `http://127.0.0.1:${address.port}`;
+  try {
+    const { draft } = await runPythonLessonWorkflow(INPUT, {
+      mode: "refine",
+      currentDraft: CURRENT_DRAFT
+    });
+    const body = received[0] as {
+      mode: string;
+      currentDraft: { title: string; sections: unknown[] };
+    };
+    assert.equal(body.mode, "refine");
+    assert.equal(body.currentDraft.title, "旧版：分数的意义 教学设计");
+    assert.equal(body.currentDraft.sections.length, 3);
+    assert.match(draft.sourceNote, /反思闭环：修订 1 轮/);
+    const refined = mapPythonLessonResponse(
+      { ...pythonResponse(), draft: { ...pythonResponse().draft, sourceNote: "" } },
+      INPUT,
+      "refine"
+    );
+    assert.match(refined.draft.sourceNote, /优化/);
+  } finally {
+    if (previousUrl === undefined) {
+      delete process.env.AGENT_SERVICE_URL;
+    } else {
+      process.env.AGENT_SERVICE_URL = previousUrl;
+    }
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("streamPythonLessonWorkflow parses step events and final result", async () => {
+  const received: Array<Record<string, unknown>> = [];
+  const server = createServer(async (request: IncomingMessage, response: ServerResponse) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    received.push({
+      url: request.url,
+      body: JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>
+    });
+    response.writeHead(200, { "content-type": "text/event-stream; charset=utf-8" });
+    const step = (payload: Record<string, unknown>) =>
+      `event: step\ndata: ${JSON.stringify(payload)}\n\n`;
+    response.write(step({ node: "retrieve", hits: 2 }));
+    response.write(step({ node: "critic", round: 1, score: 70, issues: 1 }));
+    response.write(step({ node: "finalize", score: 88, revisionCount: 1, stoppedBy: "quality_met" }));
+    response.write(`event: done\ndata: ${JSON.stringify(pythonResponse())}\n\n`);
+    response.end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const previousUrl = process.env.AGENT_SERVICE_URL;
+  process.env.AGENT_SERVICE_URL = `http://127.0.0.1:${address.port}`;
+  try {
+    const steps: PythonLessonStepEvent[] = [];
+    const { draft, meta } = await streamPythonLessonWorkflow(
+      INPUT,
+      { mode: "generate" },
+      { onStep: (step) => steps.push(step) }
+    );
+    assert.equal(received[0].url, "/agent/lesson/draft/stream");
+    assert.equal((received[0].body as { mode: string }).mode, "generate");
+    assert.deepEqual(
+      steps.map((step) => step.node),
+      ["retrieve", "critic", "finalize"]
+    );
+    assert.equal(steps[1].score, 70);
+    assert.equal(steps[1].issues, 1);
+    assert.equal(draft.sections.length, 4);
+    assert.equal(meta.revisionCount, 1);
+  } finally {
+    if (previousUrl === undefined) {
+      delete process.env.AGENT_SERVICE_URL;
+    } else {
+      process.env.AGENT_SERVICE_URL = previousUrl;
+    }
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("streamPythonLessonWorkflow surfaces error events", async () => {
+  const server = createServer((_request: IncomingMessage, response: ServerResponse) => {
+    response.writeHead(200, { "content-type": "text/event-stream; charset=utf-8" });
+    response.write(`event: error\ndata: ${JSON.stringify({ message: "模型暂不可用" })}\n\n`);
+    response.end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const previousUrl = process.env.AGENT_SERVICE_URL;
+  process.env.AGENT_SERVICE_URL = `http://127.0.0.1:${address.port}`;
+  try {
+    await assert.rejects(
+      () => streamPythonLessonWorkflow(INPUT, { mode: "generate" }),
+      /模型暂不可用/
+    );
   } finally {
     if (previousUrl === undefined) {
       delete process.env.AGENT_SERVICE_URL;

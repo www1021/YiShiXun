@@ -29,10 +29,14 @@ def _sse(event: str, data: dict[str, Any]) -> str:
 
 
 def _initial(payload: LessonDraftRequest) -> dict[str, Any]:
+    if payload.mode == "refine" and not isinstance(payload.currentDraft, dict):
+        raise HTTPException(status_code=422, detail="refine 模式需要提供 currentDraft")
     return build_initial_state(
         payload.input.model_dump(),
         max_revisions=payload.maxRevisions,
         quality_threshold=payload.qualityThreshold,
+        mode=payload.mode,
+        current_draft=payload.currentDraft,
     )
 
 
@@ -42,6 +46,40 @@ def _merge_update(merged: dict[str, Any], update: dict[str, Any]) -> None:
             merged[key] = [*list(merged.get(key) or []), *value]
         else:
             merged[key] = value
+
+
+def _step_payload(node: str, update: dict[str, Any], merged: dict[str, Any]) -> dict[str, Any]:
+    """把节点输出压缩成进度事件，供 BFF 转成面向用户的可解释进度。"""
+    payload: dict[str, Any] = {"node": node, "keys": sorted(update.keys())}
+    trace_entries = update.get("trace")
+    if isinstance(trace_entries, list) and trace_entries and isinstance(trace_entries[-1], dict):
+        last = trace_entries[-1]
+        if "ok" in last:
+            payload["ok"] = last.get("ok")
+        if isinstance(last.get("latencyMs"), (int, float)):
+            payload["latencyMs"] = last.get("latencyMs")
+        if last.get("detail"):
+            payload["detail"] = str(last.get("detail"))[:200]
+    if node == "retrieve":
+        payload["hits"] = len(merged.get("knowledge") or [])
+    elif node == "draft":
+        payload["sections"] = len((update.get("draft") or {}).get("sections") or [])
+    elif node == "critic":
+        critique = update.get("critique") or {}
+        payload["round"] = critique.get("round")
+        payload["score"] = critique.get("overallScore")
+        payload["issues"] = len(critique.get("issues") or [])
+        payload["suggestions"] = len(critique.get("suggestions") or [])
+    elif node == "revise":
+        payload["round"] = update.get("revisionCount")
+        if "lastRevisionChanged" in update:
+            payload["changed"] = bool(update.get("lastRevisionChanged"))
+    elif node == "finalize":
+        critique = merged.get("critique") or {}
+        payload["score"] = critique.get("overallScore")
+        payload["revisionCount"] = int(merged.get("revisionCount") or 0)
+        payload["stoppedBy"] = merged.get("stoppedBy") or update.get("stoppedBy")
+    return payload
 
 
 @router.post("/draft")
@@ -60,6 +98,7 @@ async def lesson_draft(request: Request, payload: LessonDraftRequest) -> dict[st
         result = await graph.ainvoke(_initial(payload))
         latency = round((time.perf_counter() - started) * 1000, 1)
         response = {
+            "mode": result.get("mode") or "generate",
             "draft": result.get("draft") or {},
             "draftSource": result.get("draftSource") or "unknown",
             "critique": result.get("critique") or {},
@@ -110,8 +149,9 @@ async def lesson_draft_stream(request: Request, payload: LessonDraftRequest) -> 
                         if not isinstance(update, dict):
                             continue
                         _merge_update(merged, update)
-                        yield _sse("step", {"node": node, "keys": sorted(update.keys())})
+                        yield _sse("step", _step_payload(node, update, merged))
                 final = {
+                    "mode": merged.get("mode") or "generate",
                     "draft": merged.get("draft") or {},
                     "draftSource": merged.get("draftSource") or "unknown",
                     "critique": merged.get("critique") or {},

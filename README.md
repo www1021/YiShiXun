@@ -30,12 +30,13 @@
 
 | 模块 | 能力 |
 |---|---|
-| **模拟课堂** | 多智能体虚拟学生（学优 / 中等 / 薄弱 / 沉默 / 调皮）实时应答；跑题、插嘴、纪律等课堂事件触发与闭环；点名路由、观察提示、课堂报告；**暂停 / 继续 / steer 调控**；坚持「系统不替教师发言」 |
+| **模拟课堂** | 多智能体虚拟学生（学优 / 中等 / 薄弱 / 沉默 / 调皮）实时应答；跑题、插嘴、纪律等课堂事件触发与闭环；点名路由、观察提示、课堂报告；**暂停 / 继续 / steer 调控**；坚持「系统不替教师发言」；引用长期记忆时给出轻提示（哪名学生、哪条记忆） |
 | **说课训练** | 阶段结构检测，研究员 / 教研员 / 专家多角色提问与追问答辩，自动生成训练报告 |
-| **教案** | 教案生成、诊断、优化与 docx 导出；Python 侧提供 `draft → critic → revise` 反思闭环工作流与 SSE 进度 |
+| **教案** | 教案生成、诊断、优化与 docx 导出；Python 侧提供 `draft → critic → revise` 反思闭环工作流与 SSE 进度；结果页展示教研评审（初评/复评分、修订轮次、问题与建议、引用文档） |
 | **实习反思** | 基于课堂观察证据的反思生成、诊断与优化 |
 | **成长档案** | 汇聚四类训练，自动生成提问、语言、控场、应变、公平等多维诊断与成长趋势 |
 | **知识库** | 课件 / 文档上传、混合检索与引用；与 RAG 2.0 索引实时同步 |
+| **长期记忆** | 独立管理页查看全部记忆（按命名空间分组）、单条删除与按组/全部清空（二次确认）；课堂与教案实时消费同一份记忆 |
 | **易班联动** | 易班优课、易班实践、易班社群场景接入 |
 
 ### Agent 工程
@@ -104,8 +105,8 @@ flowchart LR
 <details>
 <summary>测试与实验覆盖</summary>
 
-- **Node**：`npm run test:ai` 42 passed（网关 / 评委 / Prompt / 工具循环 / 课堂调度 / 调控 / Python 运行时契约 / 教案工作流适配 / MCP），`npm run test:knowledge` 1 passed。
-- **Python**：`pytest` 54 passed / 2 skipped（Qdrant 集成与 MCP Node 联调需环境变量开关），mock LLM 不消耗真实 token。
+- **Node**：`npm run test:ai` 45 passed（网关 / 评委 / Prompt / 工具循环 / 课堂调度 / 调控 / Python 运行时契约 / 教案工作流适配 / MCP），`npm run test:knowledge` 1 passed。
+- **Python**：`pytest` 59 passed / 2 skipped（Qdrant 集成与 MCP Node 联调需环境变量开关），mock LLM 不消耗真实 token。
 - **真实模型冒烟**：本地 `qwen2.5:7b` 课堂 1 轮 14.1s，`generationMode=llm`、`validationPassed=true`；Python MCP Client 列出 Node 7 个工具并调用成功。
 
 </details>
@@ -150,7 +151,7 @@ npm run dev                                       # server :8787 + client :5173 
 # 单元测试（全部 mock，不消耗真实 token）
 npm run test:ai
 npm run test:knowledge
-npm run test:agent                                # 等价于 pytest（54 passed / 2 skipped）
+npm run test:agent                                # 等价于 pytest（59 passed / 2 skipped）
 
 # 集成测试（需真实环境）
 RAG_QDRANT_INTEGRATION=1 uv run --directory agent-service pytest tests/test_qdrant_integration.py
@@ -208,7 +209,7 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 
 - 真实模型 A/B 样本较小（3 轮 / 3 课题、单次运行、同模型盲评），仅作方向性信号，不宣称统计显著；
 - 默认运行时为 `python`（`AGENT_RUNTIME=node` 可切回旧 TS 实现）；教案的生成与优化（`generate` / `refine`）都走 Python LangGraph 工作流并推送逐节点进度（检索 → 初稿/诊断 → 评审打分 → 修订 → 复评 → 定稿），失败自动回退 Node 链；
-- 长期记忆召回基于关键词重叠而非向量，按 `student_type` 聚合而非学生个体；
+- 长期记忆召回基于关键词重叠而非向量，按 `student_type` 聚合而非学生个体；记忆管理页只能查看与删除，暂不支持手动新增或编辑；
 - 本地 7B 模型纯文本约 0.6–0.65s/字，长会话摘要与高并发未压测；
 - `/mcp` 与 `/api/classroom/control` 为本地开发 / 演示端点，当前未接入鉴权，请勿直接暴露公网。
 

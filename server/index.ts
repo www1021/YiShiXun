@@ -479,6 +479,128 @@ app.get("/api/agent/status", async (_request, response) => {
   });
 });
 
+type AgentMemoryItem = {
+  key: string;
+  namespace: string[];
+  value: {
+    text?: string;
+    kind?: string;
+    confidence?: number;
+    source?: string;
+    reinforceCount?: number;
+    createdAt?: number;
+    updatedAt?: number;
+    metadata?: Record<string, unknown>;
+  };
+  createdAt?: string | number;
+  updatedAt?: string | number;
+};
+
+function parseMemoryNamespace(raw: unknown): string[] {
+  const values = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
+  return values
+    .flatMap((item) => (typeof item === "string" ? item.split("/") : []))
+    .map((label) => label.trim())
+    .filter(Boolean);
+}
+
+function memoryNamespaceQuery(namespace: string[]): string {
+  const params = new URLSearchParams();
+  for (const label of namespace) {
+    params.append("namespace", label);
+  }
+  return params.toString();
+}
+
+function describeAgentError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function fetchAgentMemoryItems(limit = 200): Promise<AgentMemoryItem[]> {
+  const result = await callAgentService<{ items?: AgentMemoryItem[] }>(
+    `/agent/memory/all?limit=${limit}`,
+    { timeoutMs: 8000 }
+  );
+  return Array.isArray(result?.items) ? result.items : [];
+}
+
+app.get("/api/memory", async (_request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.json({ enabled: false, total: 0, namespaces: {}, items: [] });
+    return;
+  }
+  try {
+    const items = await fetchAgentMemoryItems(200);
+    const namespaces: Record<string, number> = {};
+    for (const item of items) {
+      const label = (item.namespace || []).join("/");
+      if (!label) {
+        continue;
+      }
+      namespaces[label] = (namespaces[label] || 0) + 1;
+    }
+    response.json({ enabled: true, total: items.length, namespaces, items });
+  } catch (error) {
+    response.status(502).json({
+      message: `长期记忆服务暂不可用：${describeAgentError(error)}`
+    });
+  }
+});
+
+app.delete("/api/memory/items/:key", async (request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.status(409).json({ message: "长期记忆仅在 Python Agent Runtime 下启用。" });
+    return;
+  }
+  const namespace = parseMemoryNamespace(request.query.namespace);
+  if (!namespace.length) {
+    response.status(400).json({ message: "缺少记忆命名空间。" });
+    return;
+  }
+  try {
+    const result = await callAgentService<{ deleted?: boolean }>(
+      `/agent/memory/items/${encodeURIComponent(request.params.key)}?${memoryNamespaceQuery(namespace)}`,
+      { method: "DELETE", timeoutMs: 8000 }
+    );
+    response.json(result);
+  } catch (error) {
+    response.status(502).json({ message: `删除记忆失败：${describeAgentError(error)}` });
+  }
+});
+
+app.delete("/api/memory", async (request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.status(409).json({ message: "长期记忆仅在 Python Agent Runtime 下启用。" });
+    return;
+  }
+  const namespace = parseMemoryNamespace(request.query.namespace);
+  try {
+    if (namespace.length) {
+      const result = await callAgentService<{ removed?: number }>(
+        `/agent/memory/namespaces?${memoryNamespaceQuery(namespace)}`,
+        { method: "DELETE", timeoutMs: 8000 }
+      );
+      response.json({ removed: result.removed ?? 0 });
+      return;
+    }
+    const items = await fetchAgentMemoryItems(500);
+    const labels = new Set(
+      items.map((item) => (item.namespace || []).join("/")).filter(Boolean)
+    );
+    let removed = 0;
+    for (const label of labels) {
+      const result = await callAgentService<{ removed?: number }>(
+        `/agent/memory/namespaces?${memoryNamespaceQuery(label.split("/"))}`,
+        { method: "DELETE", timeoutMs: 8000 }
+      );
+      removed += result.removed ?? 0;
+    }
+    response.json({ removed });
+  } catch (error) {
+    response.status(502).json({ message: `清空记忆失败：${describeAgentError(error)}` });
+  }
+});
+
 async function syncKnowledgeDocumentToAgent(documentId: string): Promise<void> {
   if (getAgentRuntimeMode() !== "python") {
     return;
@@ -3246,7 +3368,8 @@ async function streamLessonPlanRequest(
           diagnostic,
           citations,
           evaluation,
-          comparison
+          comparison,
+          review: workflowMeta?.review
         });
 
         observation.update({

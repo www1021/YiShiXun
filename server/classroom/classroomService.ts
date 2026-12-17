@@ -4,6 +4,7 @@ import type {
   ClassroomConfig,
   ClassroomControlRequest,
   ClassroomControlState,
+  ClassroomMemoryRef,
   ClassroomSpeakResponse,
   ClassroomStage,
   ClassroomState,
@@ -107,6 +108,7 @@ export class ClassroomService {
         // 交给 Python LangGraph 课堂运行时；失败则回退到 Node 原有链。
         let orchestration: ClassroomOrchestrationPlan | undefined;
         let reactionResult: Awaited<ReturnType<typeof generateStudentReactions>> | undefined;
+        let memoryRefs: ClassroomMemoryRef[] = [];
 
         if (isPythonAgentRuntime()) {
           try {
@@ -119,6 +121,7 @@ export class ClassroomService {
             const pythonOrchestration = pythonPlanToOrchestration(pythonTurn);
             if (pythonOrchestration) {
               orchestration = pythonOrchestration;
+              memoryRefs = pythonTurn.memoryRefs || [];
               reactionResult = applyAgentReactions(
                 { ...state, events: handledEvents },
                 teacherAction,
@@ -283,7 +286,8 @@ export class ClassroomService {
           observerTips,
           updatedMetrics: classroomState.metrics,
           events: classroomState.events,
-          classroomState
+          classroomState,
+          memoryRefs
         };
 
         observation.update({
@@ -302,6 +306,7 @@ export class ClassroomService {
             })),
             agentRunStats: classroomState.agentRunStats,
             studentMemoryTimelineCount: classroomState.studentMemoryTimeline.length,
+            memoryRefCount: memoryRefs.reduce((total, ref) => total + ref.memories.length, 0),
             metrics: classroomState.metrics,
             orchestrator: orchestration
               ? {

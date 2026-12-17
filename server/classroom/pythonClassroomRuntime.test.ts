@@ -88,6 +88,14 @@ function buildPythonTurn(classroom: ReturnType<ClassroomService["createClassroom
         { node: "student_actor", ok: true, latencyMs: 30.1, detail: `${student.id} mode=llm` },
         { node: "observer", ok: true, latencyMs: 0, detail: "tips=1" }
       ],
+      memoryRefs: [
+        {
+          studentId: student.id,
+          studentName: student.name,
+          studentType: student.type,
+          memories: ["过往课堂中能主动补充关键结论"]
+        }
+      ],
       turnCount: 1,
       latencyMs: 58.9
     }
@@ -142,6 +150,9 @@ test("python runtime drives a classroom turn and reactions update node state", a
     assert.equal(result.studentReactions[0].generationMode, "llm");
     assert.deepEqual(result.observerTips, ["Python 观察员提示"]);
     assert.ok(result.events.some((event) => event.type === "time_risk"));
+    assert.equal(result.memoryRefs?.length, 1);
+    assert.equal(result.memoryRefs?.[0].studentName, captured.student.name);
+    assert.deepEqual(result.memoryRefs?.[0].memories, ["过往课堂中能主动补充关键结论"]);
     const updatedStudent = result.classroomState.students.find(
       (student) => student.id === captured?.student.id
     );

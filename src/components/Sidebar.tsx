@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import {
   BookOpen,
+  Brain,
   Clock3,
   Ellipsis,
   GraduationCap,
@@ -22,6 +23,7 @@ type MenuItem = {
   section?:
     | "chat"
     | "knowledge"
+    | "memory"
     | "history"
     | "growth"
     | "speak"
@@ -32,6 +34,7 @@ type SidebarProps = {
   activeSection:
     | "chat"
     | "knowledge"
+    | "memory"
     | "history"
     | "growth"
     | "speak"
@@ -40,6 +43,7 @@ type SidebarProps = {
   onOpenGrowth: () => void;
   onOpenHistory: () => void;
   onOpenKnowledge: () => void;
+  onOpenMemory: () => void;
   onOpenClassroom: () => void;
   onOpenSpeakTraining: () => void;
   onNewConversation: () => void;
@@ -59,6 +63,7 @@ const menuItems: MenuItem[] = [
   { label: "说课训练", icon: Mic, section: "speak" },
   { label: "虚拟课堂", icon: GraduationCap, section: "classroom" },
   { label: "知识库", icon: BookOpen, section: "knowledge" },
+  { label: "长期记忆", icon: Brain, section: "memory" },
   { label: "历史记录", icon: Clock3, section: "history" },
   { label: "成长报告", icon: SquareChartGantt, section: "growth" }
 ];
@@ -75,6 +80,7 @@ export function Sidebar({
   onOpenGrowth,
   onOpenHistory,
   onOpenKnowledge,
+  onOpenMemory,
   onOpenClassroom,
   onOpenSpeakTraining,
   onNewConversation,
@@ -121,8 +127,10 @@ export function Sidebar({
                     ? onOpenClassroom
                     : item.label === "知识库"
                         ? onOpenKnowledge
-                        : item.label === "历史记录"
-                          ? onOpenHistory
+                        : item.label === "长期记忆"
+                          ? onOpenMemory
+                          : item.label === "历史记录"
+                            ? onOpenHistory
                           : item.label === "成长报告"
                             ? onOpenGrowth
                             : undefined

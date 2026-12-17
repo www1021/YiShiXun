@@ -228,6 +228,30 @@ def build_thread_graph(
         trace = list(result.get("trace") or [])
         plan = {**(result.get("plan") or {}), "trace": trace}
         reactions = list(result.get("reactions") or [])
+        student_by_id = {
+            str(student.get("id")): student
+            for student in students
+            if isinstance(student, dict) and student.get("id")
+        }
+        memory_refs: list[dict[str, Any]] = []
+        for reaction in reactions:
+            student_id = str(reaction.get("studentId") or "")
+            student = student_by_id.get(student_id)
+            if student is None:
+                continue
+            notes = student_memories.get(str(student.get("type") or ""), [])
+            if not notes:
+                continue
+            memory_refs.append(
+                {
+                    "studentId": student_id,
+                    "studentName": str(
+                        student.get("name") or reaction.get("studentName") or ""
+                    ),
+                    "studentType": str(student.get("type") or ""),
+                    "memories": notes[:3],
+                }
+            )
         memory_writes = await _remember_reactions(
             memory, session_id=session_id, topic=topic, reactions=reactions
         )
@@ -267,6 +291,7 @@ def build_thread_graph(
             "trace": trace,
             "latencyMs": latency,
             "memoryWrites": memory_writes,
+            "memoryRefs": memory_refs,
             "sessionSummary": summary,
         }
         return {
@@ -418,6 +443,7 @@ class ClassroomAgentRuntime:
                     "reactions": last.get("reactions") or [],
                     "observerTips": last.get("observerTips") or [],
                     "trace": last.get("trace") or [],
+                    "memoryRefs": last.get("memoryRefs") or [],
                     "turnCount": int(after.get("turnCount") or 0),
                     "latencyMs": round((time.perf_counter() - started) * 1000, 1),
                 }

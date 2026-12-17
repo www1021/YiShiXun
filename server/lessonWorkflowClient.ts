@@ -51,6 +51,23 @@ export type PythonLessonResponse = {
   latencyMs?: number;
 };
 
+export type LessonReviewRound = {
+  round: number;
+  score?: number;
+  issues: string[];
+  suggestions: string[];
+};
+
+export type LessonReviewSummary = {
+  initialScore?: number;
+  finalScore?: number;
+  revisionCount: number;
+  stoppedBy: string;
+  issues: string[];
+  suggestions: string[];
+  rounds: LessonReviewRound[];
+};
+
 export type LessonWorkflowMeta = {
   provider?: string;
   model?: string;
@@ -60,6 +77,7 @@ export type LessonWorkflowMeta = {
   overallScore?: number;
   trace: LessonTraceStep[];
   workflowLatencyMs?: number;
+  review?: LessonReviewSummary;
 };
 
 export type PythonLessonStepEvent = {
@@ -93,6 +111,45 @@ export type StreamPythonLessonHandlers = {
 
 function describeError(error: unknown) {
   return error instanceof Error ? error.message : String(error);
+}
+
+function normalizeReviewList(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .map((item) => (typeof item === "string" ? item.trim() : ""))
+    .filter(Boolean)
+    .slice(0, 6);
+}
+
+function buildLessonReview(
+  response: PythonLessonResponse,
+  options: { revisionCount: number; stoppedBy: string; finalScore?: number }
+): LessonReviewSummary {
+  const { revisionCount, stoppedBy, finalScore } = options;
+  const critiques =
+    Array.isArray(response.critiques) && response.critiques.length
+      ? response.critiques
+      : response.critique
+        ? [response.critique]
+        : [];
+  const rounds: LessonReviewRound[] = critiques.map((item, index) => ({
+    round: typeof item.round === "number" ? item.round : index + 1,
+    score: typeof item.overallScore === "number" ? item.overallScore : undefined,
+    issues: normalizeReviewList(item.issues),
+    suggestions: normalizeReviewList(item.suggestions)
+  }));
+  const finalRound = rounds.at(-1);
+  return {
+    initialScore: rounds[0]?.score,
+    finalScore,
+    revisionCount,
+    stoppedBy,
+    issues: finalRound?.issues ?? [],
+    suggestions: finalRound?.suggestions ?? [],
+    rounds
+  };
 }
 
 function lessonTimeoutMs() {
@@ -179,7 +236,8 @@ export function mapPythonLessonResponse(
       stoppedBy,
       overallScore,
       trace: Array.isArray(response.trace) ? response.trace : [],
-      workflowLatencyMs: response.latencyMs
+      workflowLatencyMs: response.latencyMs,
+      review: buildLessonReview(response, { revisionCount, stoppedBy, finalScore: overallScore })
     }
   };
 }

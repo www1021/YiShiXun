@@ -92,6 +92,13 @@ async def list_items(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.get("/all")
+async def list_all(request: Request, limit: int = 200) -> dict[str, Any]:
+    memory = _memory(request)
+    items = await memory.list_all(limit=limit)
+    return {"items": items}
+
+
 @router.get("/stats")
 async def stats(request: Request) -> dict[str, Any]:
     memory = _memory(request)

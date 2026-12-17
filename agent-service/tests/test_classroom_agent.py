@@ -8,6 +8,7 @@ from app.graphs.classroom_thread import ClassroomAgentError, ClassroomAgentRunti
 from app.agents.models import ClassroomControlRequest, ClassroomTurnRequest
 from app.config import Settings
 from app.llm.ollama_chat import LlmError
+from app.memory.store import MemoryStore
 
 STUDENTS = [
     {
@@ -416,3 +417,39 @@ async def test_thread_checkpoint_persists_across_runtime_restart(tmp_path):
         assert second["turnCount"] == 2
     finally:
         await runtime_again.close()
+
+
+async def test_turn_reports_memories_used_for_responding_students(tmp_path):
+    memory = await MemoryStore.create(tmp_path / "memory.db", min_confidence=0.55)
+    await memory.remember(
+        ["student_type", "weak_student"],
+        text="分数意义理解薄弱，回答分数问题时容易紧张沉默",
+        kind="performance",
+        confidence=0.8,
+    )
+    llm = FakeChatClient(
+        orchestrator={
+            "responderIds": ["s2"],
+            "events": [],
+            "observerTips": [],
+            "reason": "基础薄弱学生需要练习表达",
+        }
+    )
+    runtime = await make_runtime(tmp_path, llm, memory=memory)
+    try:
+        result = await runtime.run_turn(make_turn())
+        refs = result["memoryRefs"]
+        assert len(refs) == 1
+        assert refs[0]["studentId"] == "s2"
+        assert refs[0]["studentName"] == "周小舟"
+        assert refs[0]["studentType"] == "weak_student"
+        assert refs[0]["memories"]
+        student_prompt = next(
+            call["prompt"] for call in llm.calls if "学生姓名：周小舟" in call["prompt"]
+        )
+        assert "历史表现记忆" in student_prompt
+        # 本轮未应答的学生不会出现在 memoryRefs 中
+        assert all(ref["studentId"] == "s2" for ref in refs)
+    finally:
+        await runtime.close()
+        await memory.close()

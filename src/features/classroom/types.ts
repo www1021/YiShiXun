@@ -282,6 +282,13 @@ export type AgentDecisionEvidence = {
   impact: string;
 };
 
+export type ClassroomMemoryRef = {
+  studentId: string;
+  studentName: string;
+  studentType: string;
+  memories: string[];
+};
+
 export type ClassroomSpeakResponse = {
   teacherAction: TeacherActionAnalysis;
   studentReactions: StudentReaction[];
@@ -289,4 +296,5 @@ export type ClassroomSpeakResponse = {
   updatedMetrics: ClassroomMetrics;
   events: ClassroomEvent[];
   classroomState: ClassroomState;
+  memoryRefs?: ClassroomMemoryRef[];
 };

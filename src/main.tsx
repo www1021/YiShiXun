@@ -44,6 +44,7 @@ import {
 } from "lucide-react";
 import { Sidebar } from "./components/Sidebar";
 import { ClassroomTrainingPage } from "./features/classroom/ClassroomTrainingPage";
+import { MemoryCenter } from "./features/memory/MemoryCenter";
 import "./styles.css";
 
 type Attachment = {
@@ -703,6 +704,23 @@ type LessonPlanComparison = {
   evidence: string[];
 };
 
+type LessonReviewRound = {
+  round: number;
+  score?: number;
+  issues: string[];
+  suggestions: string[];
+};
+
+type LessonReviewSummary = {
+  initialScore?: number;
+  finalScore?: number;
+  revisionCount: number;
+  stoppedBy: string;
+  issues: string[];
+  suggestions: string[];
+  rounds: LessonReviewRound[];
+};
+
 type LessonPlanResponse = {
   conversationId: string;
   draft: LessonPlanDraft;
@@ -710,6 +728,7 @@ type LessonPlanResponse = {
   citations: KnowledgeCitation[];
   evaluation: TrainingEvaluation;
   comparison?: LessonPlanComparison;
+  review?: LessonReviewSummary;
 };
 
 type LessonPlanPhase = "collecting" | "generating" | "generated" | "refining" | "error";
@@ -727,6 +746,7 @@ type LessonPlanState = {
   draft?: LessonPlanDraft;
   diagnostic?: LessonPlanDiagnostic;
   comparison?: LessonPlanComparison;
+  review?: LessonReviewSummary;
   citations: KnowledgeCitation[];
   artifact?: ChatArtifact;
   conversationId?: string;
@@ -829,6 +849,7 @@ type StreamDonePayload = {
   citations?: KnowledgeCitation[];
   evidence?: InternshipEvidenceItem[];
   evaluation?: TrainingEvaluation;
+  review?: LessonReviewSummary;
 };
 
 type StreamPhasePayload = Partial<GenerationThinkingProgress> & {
@@ -2447,6 +2468,9 @@ function LessonPlanMessageCard({
               <span className="lesson-artifact-inline">Word 文件准备中</span>
             )}
           </div>
+          {state.review ? (
+            <LessonReviewPanel citations={state.citations} review={state.review} />
+          ) : null}
           {state.comparison ? (
             <LessonPlanComparisonPanel compact comparison={state.comparison} />
           ) : null}
@@ -3050,6 +3074,7 @@ function InsightPanel({
                   comparison={message.lessonPlanState.comparison}
                   diagnostic={message.lessonPlanState.diagnostic}
                   draft={message.lessonPlanState.draft}
+                  review={message.lessonPlanState.review}
                 />
               ) : null}
 
@@ -3159,6 +3184,76 @@ function CitationPanel({
   );
 }
 
+function LessonReviewPanel({
+  citations,
+  review
+}: {
+  citations: KnowledgeCitation[];
+  review: LessonReviewSummary;
+}) {
+  const verdict =
+    review.stoppedBy === "quality_met"
+      ? "评审达标"
+      : review.stoppedBy === "max_revisions"
+        ? "达到修订轮次上限"
+        : review.stoppedBy === "llm_unavailable"
+          ? "模型不可用，已使用规则评审"
+          : "评审完成";
+  const scoreText =
+    review.initialScore !== undefined &&
+    review.finalScore !== undefined &&
+    review.initialScore !== review.finalScore
+      ? `初评 ${review.initialScore} 分 → 修订 ${review.revisionCount} 轮 → 复评 ${review.finalScore} 分`
+      : `评审 ${review.finalScore ?? "--"} 分 · 修订 ${review.revisionCount} 轮`;
+
+  return (
+    <section className="lesson-review-panel" aria-label="教研评审结果">
+      <header>
+        <Sparkles size={17} strokeWidth={2.2} />
+        <div>
+          <strong>教研评审闭环</strong>
+          <p>
+            {scoreText} · {verdict}
+          </p>
+        </div>
+      </header>
+      {review.issues.length ? (
+        <div className="lesson-review-list">
+          <span>评审指出的问题</span>
+          <ul>
+            {review.issues.map((issue, index) => (
+              <li key={`${index}-${issue}`}>{issue}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {review.suggestions.length ? (
+        <div className="lesson-review-list">
+          <span>改进建议</span>
+          <ul>
+            {review.suggestions.map((suggestion, index) => (
+              <li key={`${index}-${suggestion}`}>{suggestion}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {citations.length ? (
+        <div className="lesson-review-citations">
+          <span>引用文档（{citations.length}）</span>
+          <div>
+            {citations.map((citation, index) => (
+              <article key={`${citation.id || index}`}>
+                <strong>{citation.documentName}</strong>
+                <p>{citation.snippet}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function LessonPlanComparisonPanel({
   comparison,
   compact = false
@@ -3213,12 +3308,14 @@ function LessonPlanPreview({
   citations,
   comparison,
   diagnostic,
-  draft
+  draft,
+  review
 }: {
   citations: KnowledgeCitation[];
   comparison?: LessonPlanComparison;
   diagnostic?: LessonPlanDiagnostic;
   draft: LessonPlanDraft;
+  review?: LessonReviewSummary;
 }) {
   return (
     <section className="lesson-preview" aria-label="教案 Word 预览">
@@ -3235,6 +3332,7 @@ function LessonPlanPreview({
           <strong>生成说明</strong>
           <p>{draft.sourceNote}</p>
         </section>
+        {review ? <LessonReviewPanel citations={citations} review={review} /> : null}
         {comparison ? <LessonPlanComparisonPanel comparison={comparison} /> : null}
         {draft.sections.map((section) => (
           <article className="lesson-preview-section" key={section.heading}>
@@ -7008,7 +7106,8 @@ function handleChatStreamEvent(
       comparison: donePayload.comparison,
       citations: donePayload.citations,
       evidence: donePayload.evidence,
-      evaluation: donePayload.evaluation
+      evaluation: donePayload.evaluation,
+      review: donePayload.review
     });
   }
 
@@ -8306,6 +8405,7 @@ function App() {
   const [activeSection, setActiveSection] = useState<
     | "chat"
     | "knowledge"
+    | "memory"
     | "history"
     | "growth"
     | "speak"
@@ -9168,7 +9268,8 @@ function App() {
             diagnostic: payload.diagnostic as LessonPlanDiagnostic,
             citations: payload.citations || [],
             evaluation: payload.evaluation,
-            comparison: payload.comparison
+            comparison: payload.comparison,
+            review: payload.review as LessonReviewSummary | undefined
           };
         },
         onError(message) {
@@ -9222,6 +9323,7 @@ function App() {
           draft: finalPayload.draft,
           diagnostic: finalPayload.diagnostic,
           comparison: finalPayload.comparison,
+          review: finalPayload.review,
           citations: finalPayload.citations || [],
           artifact,
           conversationId: finalPayload.conversationId,
@@ -10720,6 +10822,10 @@ function App() {
           setActiveSection("knowledge");
           setActiveInsightMessageId(undefined);
         }}
+        onOpenMemory={() => {
+          setActiveSection("memory");
+          setActiveInsightMessageId(undefined);
+        }}
         onOpenClassroom={() => {
           setActiveSection("classroom");
           setActiveInsightMessageId(undefined);
@@ -10772,6 +10878,10 @@ function App() {
                 return Promise.reject(new Error("请先选择资料库。"));
               }}
             />
+          </div>
+        ) : activeSection === "memory" ? (
+          <div className="workspace-inner knowledge-workspace">
+            <MemoryCenter onBackToChat={() => setActiveSection("chat")} />
           </div>
         ) : activeSection === "history" ? (
           <div className="workspace-inner knowledge-workspace">

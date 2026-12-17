@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Bot,
+  Brain,
   CheckCircle2,
   GraduationCap,
-  LoaderCircle
+  LoaderCircle,
+  X
 } from "lucide-react";
 import {
   createClassroom,
@@ -22,12 +24,14 @@ import { ClassroomReportPanel } from "./components/ClassroomReportPanel";
 import { ClassroomTimeline } from "./components/ClassroomTimeline";
 import { TeacherInputBar } from "./components/TeacherInputBar";
 import { VirtualStudentGrid } from "./components/VirtualStudentGrid";
+import { studentTypeLabel } from "../memory/labels";
 import type {
   ClassroomActionType,
   ClassroomArtifact,
   ClassroomCitation,
   ClassroomConfig,
   ClassroomControlAction,
+  ClassroomMemoryRef,
   ClassroomReport,
   ClassroomState
 } from "./types";
@@ -61,6 +65,7 @@ export function ClassroomTrainingPage({
   const [report, setReport] = useState<ClassroomReport>();
   const [reportArtifact, setReportArtifact] = useState<ClassroomArtifact>();
   const [reportCitations, setReportCitations] = useState<ClassroomCitation[]>([]);
+  const [memoryRefs, setMemoryRefs] = useState<ClassroomMemoryRef[]>([]);
   const [status, setStatus] = useState<string>();
   const [statusTone, setStatusTone] = useState<ClassroomStatusTone>("info");
   const [isWorking, setIsWorking] = useState(false);
@@ -135,6 +140,7 @@ export function ClassroomTrainingPage({
     setReport(undefined);
     setReportArtifact(undefined);
     setReportCitations([]);
+    setMemoryRefs([]);
 
     try {
       const payload = await createClassroom({
@@ -165,6 +171,7 @@ export function ClassroomTrainingPage({
     try {
       const payload = await sendTeacherSpeech(classroom.sessionId, text);
       setClassroom(payload.classroomState);
+      setMemoryRefs(payload.memoryRefs || []);
       setTeacherText("");
       setInterimTranscript("");
       setVoiceTimelineText("");
@@ -472,6 +479,30 @@ export function ClassroomTrainingPage({
           {renderStatusIcon(statusTone)}
           <span>{status}</span>
         </p>
+      ) : null}
+
+      {memoryRefs.length ? (
+        <div className="classroom-memory-hint" role="status" aria-label="本轮引用的长期记忆">
+          <Brain size={16} strokeWidth={2.2} />
+          <div>
+            <strong>
+              本轮引用了{" "}
+              {memoryRefs.reduce((total, ref) => total + ref.memories.length, 0)} 条长期记忆
+            </strong>
+            {memoryRefs.map((ref) => (
+              <p key={ref.studentId}>
+                {ref.studentName}（{studentTypeLabel(ref.studentType)}）：{ref.memories[0]}
+              </p>
+            ))}
+          </div>
+          <button
+            type="button"
+            aria-label="关闭记忆提示"
+            onClick={() => setMemoryRefs([])}
+          >
+            <X size={14} strokeWidth={2.2} />
+          </button>
+        </div>
       ) : null}
 
       <div className="classroom-workbench">

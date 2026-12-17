@@ -74,6 +74,18 @@ async def test_memory_router_end_to_end(tmp_path):
         assert stats.status_code == 200
         assert stats.json()["total"] == 2
 
+        all_items = await client.get("/agent/memory/all")
+        assert all_items.status_code == 200
+        listed_all = all_items.json()["items"]
+        assert len(listed_all) == 2
+        assert {item["namespace"][0] for item in listed_all} == {"teacher"}
+
+        all_items = await client.get("/agent/memory/all")
+        assert all_items.status_code == 200
+        listed_all = all_items.json()["items"]
+        assert len(listed_all) == 2
+        assert {item["namespace"][0] for item in listed_all} == {"teacher"}
+
         key = items[0]["key"]
         deleted = await client.delete(
             f"/agent/memory/items/{key}", params={"namespace": ["teacher", "default"]}

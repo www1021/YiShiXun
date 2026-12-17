@@ -233,6 +233,25 @@ class MemoryStore:
     ) -> list[dict[str, Any]]:
         return await self.search(namespace, query=None, limit=limit, exact=exact)
 
+    async def list_all(self, *, limit: int = 200) -> list[dict[str, Any]]:
+        """跨命名空间列出全部记忆，供前端记忆管理页查看与删除。"""
+        await self._store.setup()
+        raw = await self._store.asearch((), limit=max(1, min(1000, int(limit))))
+        items = [
+            {
+                "key": item.key,
+                "namespace": list(item.namespace),
+                "value": dict(item.value),
+                "createdAt": item.created_at,
+                "updatedAt": item.updated_at,
+            }
+            for item in raw
+        ]
+        items.sort(
+            key=lambda entry: -int(entry["value"].get("updatedAt") or entry.get("updatedAt") or 0)
+        )
+        return items[: max(1, int(limit))]
+
     async def delete(self, namespace: Sequence[str], key: str) -> bool:
         ns = _validate_namespace(namespace)
         if not key:

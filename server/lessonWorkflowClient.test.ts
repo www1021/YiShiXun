@@ -33,8 +33,26 @@ function pythonResponse(overrides: Record<string, unknown> = {}) {
       sourceNote: "依据课标与教材。"
     },
     draftSource: "llm",
-    critique: { overallScore: 88, source: "llm", issues: [], suggestions: [] },
-    critiques: [{ overallScore: 70 }, { overallScore: 88 }],
+    critique: {
+      overallScore: 88,
+      source: "llm",
+      issues: ["评价设计缺少可观测的量规"],
+      suggestions: ["补充评价量表与达标标准"]
+    },
+    critiques: [
+      {
+        overallScore: 70,
+        source: "llm",
+        issues: ["教学过程时间分配不清晰"],
+        suggestions: ["为每个环节标注时间"]
+      },
+      {
+        overallScore: 88,
+        source: "llm",
+        issues: ["评价设计缺少可观测的量规"],
+        suggestions: ["补充评价量表与达标标准"]
+      }
+    ],
     revisionCount: 1,
     stoppedBy: "quality_met",
     trace: [
@@ -67,6 +85,16 @@ test("python lesson response maps to node lesson plan draft", () => {
   assert.equal(meta.stoppedBy, "quality_met");
   assert.equal(meta.provider, "ollama");
   assert.equal(meta.trace.length, 6);
+  assert.ok(meta.review);
+  assert.equal(meta.review.initialScore, 70);
+  assert.equal(meta.review.finalScore, 88);
+  assert.equal(meta.review.revisionCount, 1);
+  assert.equal(meta.review.stoppedBy, "quality_met");
+  assert.deepEqual(meta.review.issues, ["评价设计缺少可观测的量规"]);
+  assert.deepEqual(meta.review.suggestions, ["补充评价量表与达标标准"]);
+  assert.equal(meta.review.rounds.length, 2);
+  assert.equal(meta.review.rounds[0].score, 70);
+  assert.deepEqual(meta.review.rounds[0].issues, ["教学过程时间分配不清晰"]);
 });
 
 test("incomplete python draft is rejected so caller can fall back", () => {

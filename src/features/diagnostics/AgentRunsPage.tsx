@@ -8,6 +8,7 @@ import {
   MessageCircleQuestion,
   RefreshCw
 } from "lucide-react";
+import { McpToolsPanel } from "./McpToolsPanel";
 
 type AgentTraceStep = {
   index?: number;
@@ -129,6 +130,8 @@ export function AgentRunsPage({ onBackToChat }: { onBackToChat: () => void }) {
   const [loaded, setLoaded] = useState(false);
   const [filterKey, setFilterKey] = useState("all");
   const [expandedId, setExpandedId] = useState<string>();
+  const [view, setView] = useState<"runs" | "mcp">("runs");
+  const [mcpRefreshTick, setMcpRefreshTick] = useState(0);
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -196,13 +199,19 @@ export function AgentRunsPage({ onBackToChat }: { onBackToChat: () => void }) {
           <span>Agent Runtime Diagnostics</span>
           <h1>运行诊断</h1>
           <p>
-            每次课堂回合、课堂调度与备课工作流都会留下一条运行记录：节点轨迹、检索与工具调用、参数校验、耗时与 token，用于排查与复盘。
+            每次课堂回合、课堂调度与备课工作流都会留下一条运行记录：节点轨迹、检索与工具调用、参数校验、耗时与 token；同时可查看 Python Agent 接入的内置与第三方 MCP 服务器及工具，并直接试调用。
           </p>
         </div>
         <div className="memory-header-actions">
-          <button type="button" onClick={() => void load()} disabled={isLoading}>
+          <button
+            type="button"
+            onClick={() =>
+              view === "runs" ? void load() : setMcpRefreshTick((tick) => tick + 1)
+            }
+            disabled={view === "runs" && isLoading}
+          >
             <RefreshCw size={16} strokeWidth={2.2} />
-            {isLoading ? "刷新中..." : "刷新"}
+            {view === "runs" && isLoading ? "刷新中..." : "刷新"}
           </button>
           <button type="button" onClick={onBackToChat}>
             <MessageCircleQuestion size={17} strokeWidth={2.2} />
@@ -211,6 +220,30 @@ export function AgentRunsPage({ onBackToChat }: { onBackToChat: () => void }) {
         </div>
       </header>
 
+      <div className="runs-filters runs-view-tabs" role="tablist" aria-label="运行诊断视图">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "runs"}
+          className={`runs-filter ${view === "runs" ? "runs-filter-active" : ""}`}
+          onClick={() => setView("runs")}
+        >
+          运行记录
+          <span>{runs.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "mcp"}
+          className={`runs-filter ${view === "mcp" ? "runs-filter-active" : ""}`}
+          onClick={() => setView("mcp")}
+        >
+          MCP 工具
+        </button>
+      </div>
+
+      {view === "runs" ? (
+        <>
       {status ? <p className="memory-status">{status}</p> : null}
 
       {loaded && !status && runs.length === 0 ? (
@@ -401,6 +434,10 @@ export function AgentRunsPage({ onBackToChat }: { onBackToChat: () => void }) {
             </div>
           )}
         </>
+      )}
+        </>
+      ) : (
+        <McpToolsPanel refreshTick={mcpRefreshTick} />
       )}
     </section>
   );

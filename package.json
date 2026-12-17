@@ -46,6 +46,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.5.0",
+    "@modelcontextprotocol/server-filesystem": "^2.4.3",
     "@types/better-sqlite3": "^7.6.13",
     "@types/express": "^5.0.6",
     "@types/multer": "^2.1.0",

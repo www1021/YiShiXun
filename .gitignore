@@ -3,7 +3,7 @@ dist/
 .codex-screenshots/
 .npm-cache/
 generated/
-data/
+/data/
 # 实验原始结果需要入库（其余 data/ 仍忽略）
 !docs/experiments/data/
 .env
@@ -20,9 +20,10 @@ vite.config.d.ts
 Thumbs.db
 .workbuddy/
 
-# Python agent-service
+# Python agent-service（data/ 下除示例教研资料目录外全部忽略）
 agent-service/.venv/
-agent-service/data/
+agent-service/data/*
+!agent-service/data/mcp-files/
 __pycache__/
 *.pyc
 .pytest_cache/

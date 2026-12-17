@@ -9,8 +9,9 @@
 flowchart LR
   FE["React 前端<br/>src/（基本不改）"] -->|REST / SSE| BFF["Node Express BFF<br/>server/ · 端口 8787（保留）"]
   BFF -->|"内部 HTTP<br/>AGENT_SERVICE_URL=8790"| AG["Python Agent Service<br/>agent-service/ · FastAPI"]
-  BFF -.->|"/mcp · 7 个工具"| MCP["MCP Server<br/>server/mcp/"]
+  BFF -.->|"/mcp · 7 个工具"| MCP["内置 MCP Server<br/>server/mcp/"]
   AG -->|"MCP Client（Python SDK）<br/>/agent/mcp/tools · /call"| MCP
+  AG -->|"MCP Client（stdio / HTTP）"| EXT["第三方 MCP Server<br/>Filesystem 等"]
 
   subgraph AGENT["agent-service（Python 3.13 / uv）"]
     G1["graphs/classroom_turn<br/>LangGraph StateGraph · Send 并行 student_actor"]
@@ -47,7 +48,7 @@ app/
 │  └─ lesson_workflow.py    # 备课工作流：generate: retrieve→draft→critic→(revise→critic)*→finalize；refine: retrieve→critic→(revise→critic)*→finalize
 ├─ memory/              # checkpoint.py（AsyncSqliteSaver）+ AsyncSqliteStore 长期记忆、确定性/LLM 抽取、记忆 API
 ├─ tools/               # Pydantic 工具注册表（rag_search / memory_search）+ /agent/tools
-├─ mcp_client/          # Python MCP SDK 连接 Node /mcp（7 个工具）
+├─ mcp_client/          # Python MCP Client：多服务器（内置 Node /mcp + 第三方 stdio / Streamable HTTP），状态探测缓存与工具路由
 ├─ rag/                 # 清洗、结构感知父子切片、bge-m3、Qdrant（local/server）、FTS5、RRF/MMR/拒答
 ├─ agents/              # 课堂域模型、提示词、HTTP 路由
 ├─ workflows/           # 教案域模型、HTTP 路由（/draft、/draft/stream SSE）
@@ -149,7 +150,9 @@ flowchart LR
 | DELETE | `/agent/memory/items/{key}` `/namespaces` | 删除单条 / 清空命名空间（支持前缀 `exact=false`） |
 | POST | `/agent/lesson/draft` `/draft/stream` | 备课工作流（JSON / SSE 节点进度；`mode=generate\|refine`，refine 需传 `currentDraft`，step 事件含 round/score/issues/changed/stoppedBy） |
 | GET | `/agent/tools`，POST `/agent/tools/call` | 本地工具注册表（rag_search / memory_search）：列出 schema 与直接调用 |
-| GET | `/agent/mcp/tools`，POST `/agent/mcp/call` | Python MCP Client 调用 Node `/mcp` |
+| GET | `/agent/mcp/servers` | 列出 MCP 服务器（内置 Node + 第三方 Filesystem + `AGENT_MCP_SERVERS` 配置项），并发探测状态 / 工具数 / 延迟（30s 缓存，`fresh=true` 强制重探） |
+| GET | `/agent/mcp/tools?server=` | 列出指定服务器工具（`server=all` 合并全部，失败服务器不影响成功项；不传默认 node） |
+| POST | `/agent/mcp/call` | 调用工具 `{server?, name, arguments}`，不传 `server` 默认路由到 Node `/mcp` |
 
 ### Node BFF 新增/变化（`AGENT_RUNTIME=python` 时生效）
 
@@ -166,6 +169,8 @@ flowchart LR
 | `GET /api/memory` | 代理 `/agent/memory/all`，返回 `{enabled, total, namespaces, items}`（非 python 运行时 `enabled:false`） |
 | `DELETE /api/memory/items/:key`、`DELETE /api/memory` | 代理删除单条（需传 `namespace`）/ 清空全部或指定命名空间，返回 `{removed}` |
 | `GET /api/ai/agent-runs` | 运行记录（`limit` / `task` 过滤）：课堂回合 `classroom.turn`（Python）、课堂调度 `classroom.orchestrator`（Node）、备课工作流 `lesson.workflow.generate\|refine`（Python），含逐节点轨迹、工具调用、耗时、token |
+| `GET /api/mcp/servers` | 代理 `/agent/mcp/servers`，返回 `{enabled, servers}`（非 python 运行时 `enabled:false`）；`fresh=1` 强制重探 |
+| `GET /api/mcp/tools`，`POST /api/mcp/call` | 代理 MCP 工具列表与调用（`server` 可选，默认 node）；前端「运行诊断 → MCP 工具」使用 |
 
 ## 6. 配置与本地运行
 
@@ -188,7 +193,7 @@ npm run dev
 # 默认 AGENT_RUNTIME=python（同时启动三端）；切回旧 TS 实现可设 AGENT_RUNTIME=node
 ```
 
-关键环境变量见 `.env.example`：`AGENT_RUNTIME`、`AGENT_SERVICE_URL`、`AGENT_CLASSROOM_TIMEOUT_MS`、`AGENT_LESSON_TIMEOUT_MS`、`OLLAMA_MODEL`、`OLLAMA_BASE_URL`、`QDRANT_MODE`（`server|local`）、`QDRANT_URL`、`QDRANT_COLLECTION`、`AGENT_EMBEDDING_MODEL/DIM`、`RAG_*`、`NODE_KNOWLEDGE_DB_PATH`、`NODE_MCP_URL`、`LANGFUSE_*` 等。
+关键环境变量见 `.env.example`：`AGENT_RUNTIME`、`AGENT_SERVICE_URL`、`AGENT_CLASSROOM_TIMEOUT_MS`、`AGENT_LESSON_TIMEOUT_MS`、`OLLAMA_MODEL`、`OLLAMA_BASE_URL`、`QDRANT_MODE`（`server|local`）、`QDRANT_URL`、`QDRANT_COLLECTION`、`AGENT_EMBEDDING_MODEL/DIM`、`RAG_*`、`NODE_KNOWLEDGE_DB_PATH`、`NODE_MCP_URL`、`AGENT_MCP_SERVERS`、`AGENT_MCP_FILESYSTEM_*`、`LANGFUSE_*` 等。
 
 无 Docker 时切到 Qdrant 本地模式：在 `.env` 设 `QDRANT_MODE=local` 后重新 `npm run rag:reindex` 即可。
 
@@ -199,20 +204,21 @@ Langfuse（可选）：配置 `LANGFUSE_PUBLIC_KEY/SECRET_KEY` 后自动上报 t
 ```bash
 npm run test:ai     # Node AI 单测（46 用例，含契约/回退/控制/教案适配/运行轨迹映射）
 npm run test:knowledge
-npm run test:agent  # pytest（59 passed / 2 skipped；集成用例需 env 开关）
+npm run test:agent  # pytest（64 passed / 2 skipped；集成用例需 env 开关）
 npm run eval:validate
 ```
 
 - `agent-service/pyproject.toml`：`asyncio_mode=auto`、`addopts="--basetemp=.pytest-tmp"`、ruff line-length=100；mock LLM 全部走 `tests/fakes.py` 或测试内 Fake，不消耗真实 token。
 - 新增 `tests/test_tools.py`（工具注册表/入参校验/HTTP 接口/统一 DB 路径/Qdrant 模式切换）与 `tests/test_observability.py`（无 key no-op、prompt 回退与缓存）。
 - Qdrant 集成测试：`RAG_QDRANT_INTEGRATION=1 uv run --directory agent-service pytest tests/test_qdrant_integration.py`（需 Qdrant 容器运行）。
-- MCP 联调测试：`MCP_NODE_INTEGRATION=1` 且 Node 服务在 8787 运行时执行 `tests/test_mcp_client.py`。
+- MCP 联调测试：`MCP_NODE_INTEGRATION=1` 且 Node 服务在 8787 运行时执行 `tests/test_mcp_client.py`；其中第三方 Filesystem MCP 的 stdio 集成用例（列表工具、列目录、只读拦截）在已 `npm install` 且本机有 `node` 时默认运行，无需开关。
 
 ## 8. 已知取舍与待办
 
 - **Lesson workflow** 已接入 Node 的 `generate` 与 `refine` 路径；流式接口直接消费 Python `/agent/lesson/draft/stream` 的节点事件并转成前端进度（含评审分数、问题数、修订轮次），失败回退 Node 链。默认运行时为 `python`（`AGENT_RUNTIME=node` 可切回旧实现）。
 - **长期记忆召回** 目前是关键词重叠（零 embedding 成本、可解释），未接向量召回；`MemoryStore.search` 可扩展 embedder。
 - **长期记忆消费可观测**：`GET /api/memory` 与记忆管理页（查看/单条删除/清空）直接读同一份 `agent_runtime.db` Store；课堂回合响应带 `memoryRefs` 供前端做「本轮引用了 N 条长期记忆」轻提示；教案流式 `done.review` 让教研评审的分数、问题、修订轮次与引用文档对教师可见。记忆管理页目前只读+删除，不支持手动编辑。
+- **MCP 多服务器（第三方接入）**：`McpServerRegistry` 统一管理内置 Node（Streamable HTTP）与外部 MCP（stdio / HTTP），每次调用建立短连接（无持久会话状态，避免子进程生命周期泄漏）；服务器状态探测并发执行并缓存 30s，单台失败只标记该服务器 `error`，不影响其他服务器；官方 Filesystem MCP 默认以 `--read-only` 只读挂载 `agent-service/data/mcp-files`（示例教研资料），`AGENT_MCP_SERVERS` 用 JSON 追加任意 MCP（如 fetch）。外部 MCP 工具目前只在「运行诊断 → MCP 工具」与 `/api/mcp/*` 中可发现与调用，尚未自动注入课堂 / 教案提示词（避免不可控上下文与额外 token）。
 - **运行诊断与冒烟**：Python 运行时的节点 trace（`retrieve / orchestrate / student_actor / observer / draft / critic / revise`）经 `pythonTraceToAgentSteps` 映射为统一轨迹并写入 `agent_runs`，前端「运行诊断」页按任务筛选展示；本地 Ollama 不返回 token 用量，此类记录 token 记 0、页面显示「—」。`npm run smoke` 在独立端口（18790 / 18787）起服务并跑通健康检查 → 记忆 → 检索 → 建课 → 课堂回合 → 运行记录 → 教案流式生成，不依赖已有 dev 进程。
 - **真实 A/B 已跑但样本小**（2026-12-17，本地 qwen2.5:7b，详见 `docs/experiments/` 与 `docs/experiments/data/`）：课堂 node vs python（3 主题 × 4 轮 × 2 重复 = 24 轮/运行时，独立 14B 评委盲评 python 14:10、p≈0.54 不显著；python 均轮 19.7s vs 32.6s、LLM 100% vs 61.9%；node 每会话 5 类学生/2.63 人/轮/27 事件更丰富）；备课单次 vs 反思闭环（3 课题 7B 自评时盲评单次 2:1；扩到 5 课题 × 2 重复 + 独立 14B 评委后闭环 7:3 胜、82.8→85.3，但耗时 3.1 倍、p≈0.34 不显著）；记忆开/关（10 轮 × 2 重复 = 20 样本，独立 14B 评委盲评 12:8、p≈0.50 不显著、延迟无显著差异）。均未达统计显著，只作方向性信号；下一步用非 Qwen 系列评委复核。
 - **Langfuse 未配置真实云端 key**：traces/prompt/datasets 代码链路已接入并通过无 key no-op 与 fake client 单测，但未在真实 Langfuse 项目上验证上报与 dataset experiment（与 Node 侧一致，属可选观测能力）。

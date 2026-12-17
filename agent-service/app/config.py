@@ -50,6 +50,13 @@ class Settings(BaseSettings):
 
     node_mcp_url: str = "http://127.0.0.1:8787/mcp"
     agent_mcp_timeout_s: float = 15.0
+    # 第三方 MCP：默认启用官方 Filesystem MCP（只读挂载本地教研资料目录）；
+    # 可用 AGENT_MCP_SERVERS（JSON 数组）追加任意 stdio / Streamable HTTP MCP 服务器。
+    agent_mcp_servers: str = ""
+    agent_mcp_filesystem_enabled: bool = True
+    agent_mcp_filesystem_dir: Path = Path("data/mcp-files")
+    agent_mcp_filesystem_read_only: bool = True
+    agent_mcp_node_command: str = "node"
 
     # Langfuse 可观测性（traces / generations / prompt management / datasets）
     # 未配置 key 时所有观测为 no-op，不影响本地开发与测试。

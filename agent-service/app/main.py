@@ -10,7 +10,7 @@ from .config import get_settings
 from .graphs.classroom_thread import create_classroom_runtime
 from .graphs.lesson_workflow import build_lesson_graph
 from .llm.ollama_chat import OllamaChatClient
-from .mcp_client.client import create_mcp_client
+from .mcp_client.client import create_mcp_registry
 from .mcp_client.router import router as mcp_router
 from .memory.router import router as memory_router
 from .memory.store import MemoryStore
@@ -61,7 +61,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         memory=app.state.memory,
         search=rag_search_tool.search,
     )
-    app.state.mcp = create_mcp_client(settings)
+    app.state.mcp = create_mcp_registry(settings)
     app.state.lesson_llm = app.state.memory_llm
     app.state.lesson_workflow = build_lesson_graph(
         llm=app.state.lesson_llm,

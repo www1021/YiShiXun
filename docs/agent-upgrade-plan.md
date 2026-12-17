@@ -17,7 +17,7 @@
 | LangGraph / AutoGen、多轮对话、任务规划、记忆管理 | 图编排、checkpoint、HITL、记忆 | ⚠️ 单轮手写编排（orchestrator 选人 + 学生/观察员角色）+ 会话内 timeline；无图状态机、无 checkpoint、无跨会话长期记忆 | 缺框架级编排与记忆 | LangGraph `StateGraph` + `Send` 并行 + `interrupt/resume` + `SqliteSaver` + 长期记忆 Store |
 | 任务工作流编排 / POC 验证 | 条件分支、回环、SSE 进度 | ⚠️ 教案/反思是串行生成，无「生成→评审→修订」闭环 | 中等 | 备课子图：retrieve → outline → draft → critic →（低于阈值且轮次<2）revise 回环，SSE 推进度 |
 | 测试用例、效果评测、问题复盘、持续迭代 | 评测集、回归、复盘记录 | ✅ promptfoo 两套配置（评委 3 例 + 调度 2 例）+ 本地 mock 跑通 | 缺 RAG/工具/多智能体评测；缺复盘文档 | 四套评测配置 + 黄金集 + `docs/experiments/*.md` 复盘记录 |
-| MCP 协议、多智能体协作、可复用组件 | MCP、A2A | ✅ Node 侧 MCP Server（`/mcp`，7 工具）；多智能体为 prompt 角色 | 缺 Python MCP Client；缺显式协作协议；未组件化 | Python Agent 通过 MCP 调 Node 工具；可选 A2A demo；抽 `agent-kit` 包 |
+| MCP 协议、多智能体协作、可复用组件 | MCP、A2A | ✅ Node 侧 MCP Server（`/mcp`，7 工具）；Python MCP Client 支持多服务器（内置 Node + 第三方官方 Filesystem MCP，stdio / HTTP 可配） | 缺显式协作协议；未组件化 | 可选 A2A demo；抽 `agent-kit` 包 |
 | 熟练 Python、异步编程 | FastAPI、asyncio、uv、pytest | ❌ 全项目 TS，无 Python 代码 | **硬门槛** | 新增 `agent-service/`：FastAPI + asyncio 并发检索/并行学生 + uv + pytest + ruff |
 | 接口文档、开发说明 | OpenAPI、架构图 | ⚠️ README 较全，无 OpenAPI/时序图 | 小 | FastAPI 自动 OpenAPI `/docs`、mermaid 架构图、`docs/interview-notes.md` |
 | 加分：前后端/业务落地/开源/竞赛 | 全栈、真实业务 | ✅ React+Express 全栈、真实教师培训场景、已有公开仓库 | 开源规范/CI 不足 | LICENSE + GitHub Actions（`test:ai` + `pytest` + `eval:validate`）+ README 指标化 |
@@ -120,7 +120,7 @@ YiShiXun/
 - **短期记忆**：token 预算超阈值时增量摘要（summary + 最近 N 轮原文 + 关键事件），避免上下文线性膨胀。
 - **长期记忆**：LangGraph Store（Sqlite）按 `("teacher", id)` / `("student", sessionId/type)` 命名空间存教师画像（偏好、薄弱点、常犯问题）与学生历史表现；写入走「记忆抽取节点」→ 候选经置信度/去重过滤再入库；读取 top-k 注入 prompt；前端加只读/删除入口（隐私）。
 - **备课工作流（`lesson_workflow` 子图）**：`retrieve(课标/教材 RAG) → outline → draft → critic(六维评委) → 条件边：分数低于阈值且轮次<2 → revise → critic`；SSE 推进度；最终结果回写现有教案导出；promptfoo 对比「单次生成 vs 反思闭环」分数（诚实报告是否真有提升）。
-- **MCP Client**：Python 官方 `mcp` SDK 连接 Node `/mcp`，让 Agent 的工具调用走标准协议（展示解耦：工具在独立 MCP Server，Agent 换语言/框架也能用）；可选再接 1 个第三方 MCP（filesystem/fetch）证明通用性。
+- **MCP Client**：Python 官方 `mcp` SDK 连接 Node `/mcp`，让 Agent 的工具调用走标准协议（展示解耦：工具在独立 MCP Server，Agent 换语言/框架也能用）；已默认接入第三方官方 Filesystem MCP（stdio，只读挂载示例教研资料目录），`AGENT_MCP_SERVERS` 可追加任意 stdio / HTTP MCP 服务器。
 - （可选，时间够再做）**A2A 最小 demo**：暴露 Agent Card，两个 agent 互调一轮，讲清「MCP 管工具、A2A 管 agent 间协作」。
 
 ### M4 评测、可观测、文档与组件化（2–3 天）— 对应 JD 职责 4、5 与加分项

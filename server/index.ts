@@ -602,6 +602,104 @@ app.delete("/api/memory", async (request, response) => {
   }
 });
 
+type AgentMcpTool = {
+  name: string;
+  description?: string;
+  inputSchema?: Record<string, unknown> | null;
+  server?: string;
+  serverName?: string;
+};
+
+type AgentMcpServer = {
+  id: string;
+  name: string;
+  transport: string;
+  description?: string;
+  builtin?: boolean;
+  enabled?: boolean;
+  target?: string;
+  status: string;
+  toolCount: number;
+  tools: AgentMcpTool[];
+  error?: string | null;
+  latencyMs?: number;
+};
+
+app.get("/api/mcp/servers", async (request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.json({ enabled: false, servers: [] });
+    return;
+  }
+  const fresh = request.query.fresh === "1" || request.query.fresh === "true";
+  try {
+    const result = await callAgentService<{ servers?: AgentMcpServer[] }>(
+      `/agent/mcp/servers${fresh ? "?fresh=true" : ""}`,
+      { timeoutMs: Number(process.env.AGENT_MCP_STATUS_TIMEOUT_MS || 25000) }
+    );
+    response.json({
+      enabled: true,
+      servers: Array.isArray(result?.servers) ? result.servers : []
+    });
+  } catch (error) {
+    response.status(502).json({ message: `MCP 服务暂不可用：${describeAgentError(error)}` });
+  }
+});
+
+app.get("/api/mcp/tools", async (request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.json({ enabled: false, server: "", count: 0, tools: [] });
+    return;
+  }
+  const server = typeof request.query.server === "string" ? request.query.server.trim() : "";
+  try {
+    const result = await callAgentService<{
+      server?: string;
+      count?: number;
+      tools?: AgentMcpTool[];
+    }>(`/agent/mcp/tools${server ? `?server=${encodeURIComponent(server)}` : ""}`, {
+      timeoutMs: Number(process.env.AGENT_MCP_CALL_TIMEOUT_MS || 25000)
+    });
+    response.json({
+      enabled: true,
+      server: result?.server || server || "node",
+      count: result?.count ?? (result?.tools?.length || 0),
+      tools: Array.isArray(result?.tools) ? result.tools : []
+    });
+  } catch (error) {
+    response.status(502).json({ message: `MCP 工具列表获取失败：${describeAgentError(error)}` });
+  }
+});
+
+app.post("/api/mcp/call", async (request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.status(409).json({ message: "MCP 工具调用仅在 Python Agent Runtime 下启用。" });
+    return;
+  }
+  const body = (request.body || {}) as { server?: unknown; name?: unknown; arguments?: unknown };
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  if (!name) {
+    response.status(400).json({ message: "缺少工具名。" });
+    return;
+  }
+  const server = typeof body.server === "string" ? body.server.trim() : "";
+  const args =
+    body.arguments && typeof body.arguments === "object" && !Array.isArray(body.arguments)
+      ? (body.arguments as Record<string, unknown>)
+      : {};
+  try {
+    const result = await callAgentService<{ server?: string; name?: string; result?: unknown }>(
+      "/agent/mcp/call",
+      {
+        body: { name, arguments: args, ...(server ? { server } : {}) },
+        timeoutMs: Number(process.env.AGENT_MCP_CALL_TIMEOUT_MS || 30000)
+      }
+    );
+    response.json(result);
+  } catch (error) {
+    response.status(502).json({ message: `MCP 工具调用失败：${describeAgentError(error)}` });
+  }
+});
+
 async function syncKnowledgeDocumentToAgent(documentId: string): Promise<void> {
   if (getAgentRuntimeMode() !== "python") {
     return;

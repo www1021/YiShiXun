@@ -3,8 +3,8 @@
  * YiShiXun 端到端冒烟脚本（零依赖，Node 22+ 原生 fetch）。
  *
  * 一条命令起 Python Agent Service + Node BFF，按真实用户路径走一遍：
- *   健康检查 → 运行时/Agent 可达 → 长期记忆 → 知识检索 → 建课 → 课堂回合（Python）
- *   → 运行记录落库 → 教案流式生成（Python 反思闭环）→ 运行记录落库
+ *   健康检查 → 运行时/Agent 可达 → 长期记忆 → MCP（内置 Node + 第三方 Filesystem）→ 知识检索
+ *   → 建课 → 课堂回合（Python）→ 运行记录落库 → 教案流式生成（Python 反思闭环）→ 运行记录落库
  *
  * 用法：
  *   npm run smoke                 # 完整链路（需本机 Ollama 已 pull qwen2.5:7b 与 bge-m3）
@@ -245,7 +245,10 @@ async function main() {
     "agent",
     "uv",
     ["run", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(agentPort)],
-    { cwd: path.join(repoRoot, "agent-service") }
+    {
+      cwd: path.join(repoRoot, "agent-service"),
+      env: { NODE_MCP_URL: `http://127.0.0.1:${bffPort}/mcp` }
+    }
   );
   await waitForOk(`${agentUrl}/health`, 90000, "Python Agent Service");
 
@@ -291,6 +294,45 @@ async function main() {
     assert(body.enabled === true, "长期记忆未启用");
     assert(Array.isArray(body.items), "items 不是数组");
     return `${body.total} 条 · ${Object.keys(body.namespaces || {}).length} 个分组`;
+  });
+
+  await step("MCP：内置 Node + 第三方 Filesystem 服务器", async () => {
+    const { status, body } = await requestJson(`${bffUrl}/api/mcp/servers?fresh=1`, {
+      signal: AbortSignal.timeout(40000)
+    });
+    assert(status === 200, `MCP 服务器接口 HTTP ${status}: ${body?.message || ""}`);
+    assert(body.enabled === true, "MCP 未启用");
+    const servers = Array.isArray(body.servers) ? body.servers : [];
+    const node = servers.find((item) => item.id === "node");
+    const filesystem = servers.find((item) => item.id === "filesystem");
+    assert(node && node.status === "ok", `内置 Node MCP 不可用：${node?.error || "未配置"}`);
+    assert(node.toolCount >= 5, `Node MCP 工具数不足：${node?.toolCount}`);
+    assert(
+      filesystem && filesystem.status === "ok",
+      `第三方 Filesystem MCP 不可用：${filesystem?.error || "未配置"}`
+    );
+
+    const nodeCall = await requestJson(`${bffUrl}/api/mcp/call`, {
+      method: "POST",
+      body: JSON.stringify({ name: "list_classroom_sessions", arguments: {} })
+    });
+    assert(
+      nodeCall.status === 200 && nodeCall.body?.result?.isError === false,
+      `Node MCP 工具调用失败：${nodeCall.body?.message || nodeCall.status}`
+    );
+
+    const fsCall = await requestJson(`${bffUrl}/api/mcp/call`, {
+      method: "POST",
+      body: JSON.stringify({
+        server: "filesystem",
+        name: "list_directory",
+        arguments: { path: filesystem.target }
+      })
+    });
+    assert(fsCall.status === 200, `Filesystem MCP 调用 HTTP ${fsCall.status}: ${fsCall.body?.message || ""}`);
+    const text = (fsCall.body?.result?.content || []).map((item) => item.text || "").join("\n");
+    assert(text.includes("示例教研资料"), `Filesystem MCP 未返回示例文件：${text.slice(0, 120)}`);
+    return `node ${node.toolCount} 工具 · filesystem ${filesystem.toolCount} 工具 · 读取到示例资料`;
   });
 
   await step("知识库列表与检索", async () => {

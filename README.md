@@ -47,7 +47,7 @@
 - **长期记忆 + 会话摘要**：LangGraph `AsyncSqliteStore` 按 `student_type` 命名空间沉淀表现记忆，置信度过滤、去重、容量淘汰；每 4 轮增量摘要注入调度提示词，失败确定性回退。
 - **运行可观测**：课堂回合（Python）、课堂调度（Node 工具循环）、备课工作流（Python）统一落库到 `agent_runs`（任务、模型、状态、逐节点轨迹、工具调用、耗时、token），`/api/ai/agent-runs`、MCP `list_agent_runs` 与前端「运行诊断」页共享同一份记录。
 - **统一数据落盘**：checkpoint、长期记忆 Store、RAG 索引元数据统一保存在 `agent_runtime.db`；向量在 Qdrant（`QDRANT_MODE=server` 走 Docker，`local` 为本地文件模式）。
-- **工具层 + MCP**：Pydantic 工具注册表（`rag_search` / `memory_search`）；Node `/mcp` 暴露 7 个工具（课堂状态 / 时间线 / 调控 / 知识检索 / 轨迹 / 用量），Python 官方 SDK MCP Client 可直接发现与调用。
+- **工具层 + MCP**：Pydantic 工具注册表（`rag_search` / `memory_search`）；Node `/mcp` 暴露 7 个工具（课堂状态 / 时间线 / 调控 / 知识检索 / 轨迹 / 用量）；Python 官方 SDK MCP Client 支持多服务器（Streamable HTTP / stdio），内置 Node 工具并默认接入**第三方官方 Filesystem MCP**（只读挂载 `agent-service/data/mcp-files` 示例教研资料），`AGENT_MCP_SERVERS` 可追加任意 stdio / HTTP MCP；「运行诊断 → MCP 工具」可直接查看服务器状态、工具列表并试调用。
 - **模型网关**：统一 OpenAI 兼容与 Anthropic Messages 协议，超时 / 指数退避重试 / 跨服务商回退 / 用量落库；**LLM 评委**（rubric + 原文证据 + 严格 JSON 校验），规则前置门禁不通过不消耗 token。
 - **可观测性（可选）**：Node 与 Python 双侧接入 Langfuse（traces / generations / prompt management / datasets），未配置 key 时全部 no-op。
 - **评测体系**：promptfoo 四套配置（judge / orchestrator / rag / tool）+ 24 条中文 RAG 黄金集 + 可复现的真实模型 A/B 脚本。
@@ -58,8 +58,9 @@
 flowchart LR
   FE["React 19 前端<br/>src/"] -->|REST / SSE / WS| BFF["Node Express BFF<br/>server/ · :8787"]
   BFF -->|"内部 HTTP<br/>AGENT_SERVICE_URL"| AG["Python Agent Service<br/>agent-service/ · :8790"]
-  BFF -.->|"/mcp · 7 工具"| MCP["MCP Server"]
+  BFF -.->|"/mcp · 7 工具"| MCP["内置 MCP Server"]
   AG -->|"MCP Client"| MCP
+  AG -->|"stdio / HTTP"| EXT["第三方 MCP<br/>Filesystem 等"]
 
   subgraph AGENT["agent-service（FastAPI + LangGraph）"]
     G1["graphs/classroom_turn<br/>Send 并行 student_actor"]
@@ -108,8 +109,8 @@ flowchart LR
 <summary>测试与实验覆盖</summary>
 
 - **Node**：`npm run test:ai` 46 passed（网关 / 评委 / Prompt / 工具循环 / 课堂调度 / 调控 / Python 运行时契约 / 运行轨迹映射 / 教案工作流适配 / MCP），`npm run test:knowledge` 1 passed。
-- **Python**：`pytest` 59 passed / 2 skipped（Qdrant 集成与 MCP Node 联调需环境变量开关），mock LLM 不消耗真实 token。
-- **真实模型冒烟**：本地 `qwen2.5:7b` 课堂 1 轮 14.1s，`generationMode=llm`、`validationPassed=true`；Python MCP Client 列出 Node 7 个工具并调用成功。
+- **Python**：`pytest` 64 passed / 2 skipped（Qdrant 集成与 MCP Node 联调需环境变量开关；Filesystem MCP 集成用例在已 `npm install` 时默认运行），mock LLM 不消耗真实 token。
+- **真实模型冒烟**：本地 `qwen2.5:7b` 课堂 1 轮 14.1s，`generationMode=llm`、`validationPassed=true`；Python MCP Client 列出 Node 7 个工具与第三方 Filesystem 10 个只读工具，并读取示例教研资料成功；`npm run smoke` 11/11 通过（约 62s）。
 
 </details>
 
@@ -146,6 +147,7 @@ npm run dev                                       # server :8787 + client :5173 
 | Node BFF 健康检查 | http://127.0.0.1:8787/api/health（含 `agentRuntime`） |
 | Python Agent Service | http://127.0.0.1:8790/health · OpenAPI `/docs` |
 | MCP 端点 | http://127.0.0.1:8787/mcp（Streamable HTTP，无状态） |
+| 第三方 MCP | 默认 Filesystem（stdio，只读挂载 `agent-service/data/mcp-files`）；`AGENT_MCP_SERVERS` 可配置更多 stdio / HTTP MCP |
 
 ## 测试与评测
 
@@ -153,15 +155,15 @@ npm run dev                                       # server :8787 + client :5173 
 # 单元测试（全部 mock，不消耗真实 token）
 npm run test:ai
 npm run test:knowledge
-npm run test:agent                                # 等价于 pytest（59 passed / 2 skipped）
+npm run test:agent                                # 等价于 pytest（64 passed / 2 skipped）
 
-# 端到端冒烟（自动起 Python Agent + Node BFF，走通课堂回合与教案生成）
+# 端到端冒烟（自动起 Python Agent + Node BFF，走通 MCP、课堂回合与教案生成）
 npm run smoke                                     # 约 60s，需本机 Ollama 已 pull qwen2.5:7b / bge-m3
 npm run smoke -- --skip-lesson                    # 跳过较慢的教案生成
 
 # 集成测试（需真实环境）
 RAG_QDRANT_INTEGRATION=1 uv run --directory agent-service pytest tests/test_qdrant_integration.py
-MCP_NODE_INTEGRATION=1   uv run --directory agent-service pytest tests/test_mcp_client.py
+MCP_NODE_INTEGRATION=1   uv run --directory agent-service pytest tests/test_mcp_client.py   # Node /mcp 联调
 
 # promptfoo 评测
 npm run eval:validate                             # 校验四套配置
@@ -191,13 +193,14 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 │  ├─ classroom/             课堂服务、虚拟学生、调度智能体、课堂事件、Python 运行时适配
 │  └─ mcp/                   MCP Server（7 个工具）
 ├─ agent-service/            Python Agent Service（FastAPI + LangGraph + qdrant-client）
-│  └─ app/
-│     ├─ graphs/             课堂回合图、课堂线程图、备课工作流
-│     ├─ rag/                清洗、父子切片、混合检索、拒答、MMR
-│     ├─ memory/             长期记忆 Store、checkpoint、记忆抽取与 API
-│     ├─ tools/              Pydantic 工具注册表
-│     ├─ mcp_client/         MCP Client
-│     └─ observability.py    Langfuse traces / prompt management
+│  ├─ app/
+│  │  ├─ graphs/             课堂回合图、课堂线程图、备课工作流
+│  │  ├─ rag/                清洗、父子切片、混合检索、拒答、MMR
+│  │  ├─ memory/             长期记忆 Store、checkpoint、记忆抽取与 API
+│  │  ├─ tools/              Pydantic 工具注册表
+│  │  ├─ mcp_client/         MCP Client（多服务器：Node + 第三方 stdio / HTTP）
+│  │  └─ observability.py    Langfuse traces / prompt management
+│  └─ data/mcp-files/        第三方 Filesystem MCP 只读挂载的示例教研资料目录
 ├─ evals/                    promptfoo 四套配置、RAG 黄金集（复用生产代码）
 ├─ scripts/                 端到端冒烟 smoke.mjs 与课堂 A/B 实验脚本
 ├─ docs/                     架构、实验复盘、面试笔记、规划文档
@@ -217,7 +220,8 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 - 默认运行时为 `python`（`AGENT_RUNTIME=node` 可切回旧 TS 实现）；教案的生成与优化（`generate` / `refine`）都走 Python LangGraph 工作流并推送逐节点进度（检索 → 初稿/诊断 → 评审打分 → 修订 → 复评 → 定稿），失败自动回退 Node 链；
 - 长期记忆召回基于关键词重叠而非向量，按 `student_type` 聚合而非学生个体；记忆管理页只能查看与删除，暂不支持手动新增或编辑；
 - 本地 7B 模型纯文本约 0.6–0.65s/字，长会话摘要与高并发未压测；本地 Ollama 不返回 token 用量，运行诊断页对 Python 运行显示「—」；
-- `/mcp` 与 `/api/classroom/control` 为本地开发 / 演示端点，当前未接入鉴权，请勿直接暴露公网。
+- 第三方 MCP 已接入并可在「运行诊断 → MCP 工具」与 `/api/mcp/*` 发现、试调用，但尚未自动注入课堂 / 教案提示词（避免不可控上下文与额外 token）；Filesystem MCP 默认 `--read-only` 只读挂载示例目录；
+- `/mcp`、`/api/mcp/*` 与 `/api/classroom/control` 为本地开发 / 演示端点，当前未接入鉴权，请勿直接暴露公网。
 
 ## 贡献与许可
 

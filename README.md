@@ -37,6 +37,7 @@
 | **成长档案** | 汇聚四类训练，自动生成提问、语言、控场、应变、公平等多维诊断与成长趋势 |
 | **知识库** | 课件 / 文档上传、混合检索与引用；与 RAG 2.0 索引实时同步 |
 | **长期记忆** | 独立管理页查看全部记忆（按命名空间分组）、单条删除与按组/全部清空（二次确认）；课堂与教案实时消费同一份记忆 |
+| **运行诊断** | 每次课堂回合 / 课堂调度 / 备课工作流都写入运行记录：成功率、平均耗时、工具调用、参数校验失败步骤与 Token；可展开查看逐节点轨迹（检索 → 调度 → 学生 Actor → 评审 → 修订） |
 | **易班联动** | 易班优课、易班实践、易班社群场景接入 |
 
 ### Agent 工程
@@ -44,6 +45,7 @@
 - **课堂多智能体（LangGraph）**：回合子图 `retrieve → orchestrate → Send 并行 student_actor ×N → observer`；线程图 `wait_for_teacher(interrupt) ↔ run_turn`，`AsyncSqliteSaver` 持久化（`thread_id = sessionId`），支持暂停、恢复、指令注入与断点重放。
 - **RAG 2.0**：清洗（零宽字符 / 页码 / 页眉页脚 / SimHash 近重复）→ 结构感知父子切片（1200 / 400，句级 15% overlap，表格独立）→ `bge-m3` → **Qdrant 向量 + SQLite FTS5（jieba）混合检索** → RRF（k=60）→ 拒答 → MMR → 引用。
 - **长期记忆 + 会话摘要**：LangGraph `AsyncSqliteStore` 按 `student_type` 命名空间沉淀表现记忆，置信度过滤、去重、容量淘汰；每 4 轮增量摘要注入调度提示词，失败确定性回退。
+- **运行可观测**：课堂回合（Python）、课堂调度（Node 工具循环）、备课工作流（Python）统一落库到 `agent_runs`（任务、模型、状态、逐节点轨迹、工具调用、耗时、token），`/api/ai/agent-runs`、MCP `list_agent_runs` 与前端「运行诊断」页共享同一份记录。
 - **统一数据落盘**：checkpoint、长期记忆 Store、RAG 索引元数据统一保存在 `agent_runtime.db`；向量在 Qdrant（`QDRANT_MODE=server` 走 Docker，`local` 为本地文件模式）。
 - **工具层 + MCP**：Pydantic 工具注册表（`rag_search` / `memory_search`）；Node `/mcp` 暴露 7 个工具（课堂状态 / 时间线 / 调控 / 知识检索 / 轨迹 / 用量），Python 官方 SDK MCP Client 可直接发现与调用。
 - **模型网关**：统一 OpenAI 兼容与 Anthropic Messages 协议，超时 / 指数退避重试 / 跨服务商回退 / 用量落库；**LLM 评委**（rubric + 原文证据 + 严格 JSON 校验），规则前置门禁不通过不消耗 token。
@@ -105,7 +107,7 @@ flowchart LR
 <details>
 <summary>测试与实验覆盖</summary>
 
-- **Node**：`npm run test:ai` 45 passed（网关 / 评委 / Prompt / 工具循环 / 课堂调度 / 调控 / Python 运行时契约 / 教案工作流适配 / MCP），`npm run test:knowledge` 1 passed。
+- **Node**：`npm run test:ai` 46 passed（网关 / 评委 / Prompt / 工具循环 / 课堂调度 / 调控 / Python 运行时契约 / 运行轨迹映射 / 教案工作流适配 / MCP），`npm run test:knowledge` 1 passed。
 - **Python**：`pytest` 59 passed / 2 skipped（Qdrant 集成与 MCP Node 联调需环境变量开关），mock LLM 不消耗真实 token。
 - **真实模型冒烟**：本地 `qwen2.5:7b` 课堂 1 轮 14.1s，`generationMode=llm`、`validationPassed=true`；Python MCP Client 列出 Node 7 个工具并调用成功。
 
@@ -153,6 +155,10 @@ npm run test:ai
 npm run test:knowledge
 npm run test:agent                                # 等价于 pytest（59 passed / 2 skipped）
 
+# 端到端冒烟（自动起 Python Agent + Node BFF，走通课堂回合与教案生成）
+npm run smoke                                     # 约 60s，需本机 Ollama 已 pull qwen2.5:7b / bge-m3
+npm run smoke -- --skip-lesson                    # 跳过较慢的教案生成
+
 # 集成测试（需真实环境）
 RAG_QDRANT_INTEGRATION=1 uv run --directory agent-service pytest tests/test_qdrant_integration.py
 MCP_NODE_INTEGRATION=1   uv run --directory agent-service pytest tests/test_mcp_client.py
@@ -179,7 +185,7 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 ## 项目结构
 
 ```
-├─ src/                      React 19 前端（模拟课堂、说课、教案、反思、知识库、成长档案）
+├─ src/                      React 19 前端（模拟课堂、说课、教案、反思、知识库、长期记忆、运行诊断、成长档案）
 ├─ server/                   Express 5 BFF：业务状态 owner、模型网关、LLM 评委、MCP Server
 │  ├─ ai/                    多服务商网关、工具调用循环、Prompt 管理、用量/轨迹
 │  ├─ classroom/             课堂服务、虚拟学生、调度智能体、课堂事件、Python 运行时适配
@@ -193,7 +199,7 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 │     ├─ mcp_client/         MCP Client
 │     └─ observability.py    Langfuse traces / prompt management
 ├─ evals/                    promptfoo 四套配置、RAG 黄金集（复用生产代码）
-├─ scripts/experiments/      课堂 A/B 脚本
+├─ scripts/                 端到端冒烟 smoke.mjs 与课堂 A/B 实验脚本
 ├─ docs/                     架构、实验复盘、面试笔记、规划文档
 └─ docker-compose.yml        Qdrant 编排
 ```
@@ -210,7 +216,7 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 - 真实模型 A/B 样本较小（3 轮 / 3 课题、单次运行、同模型盲评），仅作方向性信号，不宣称统计显著；
 - 默认运行时为 `python`（`AGENT_RUNTIME=node` 可切回旧 TS 实现）；教案的生成与优化（`generate` / `refine`）都走 Python LangGraph 工作流并推送逐节点进度（检索 → 初稿/诊断 → 评审打分 → 修订 → 复评 → 定稿），失败自动回退 Node 链；
 - 长期记忆召回基于关键词重叠而非向量，按 `student_type` 聚合而非学生个体；记忆管理页只能查看与删除，暂不支持手动新增或编辑；
-- 本地 7B 模型纯文本约 0.6–0.65s/字，长会话摘要与高并发未压测；
+- 本地 7B 模型纯文本约 0.6–0.65s/字，长会话摘要与高并发未压测；本地 Ollama 不返回 token 用量，运行诊断页对 Python 运行显示「—」；
 - `/mcp` 与 `/api/classroom/control` 为本地开发 / 演示端点，当前未接入鉴权，请勿直接暴露公网。
 
 ## 贡献与许可

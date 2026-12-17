@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import {
+  Activity,
   BookOpen,
   Brain,
   Clock3,
@@ -24,6 +25,7 @@ type MenuItem = {
     | "chat"
     | "knowledge"
     | "memory"
+    | "diagnostics"
     | "history"
     | "growth"
     | "speak"
@@ -35,6 +37,7 @@ type SidebarProps = {
     | "chat"
     | "knowledge"
     | "memory"
+    | "diagnostics"
     | "history"
     | "growth"
     | "speak"
@@ -44,6 +47,7 @@ type SidebarProps = {
   onOpenHistory: () => void;
   onOpenKnowledge: () => void;
   onOpenMemory: () => void;
+  onOpenDiagnostics: () => void;
   onOpenClassroom: () => void;
   onOpenSpeakTraining: () => void;
   onNewConversation: () => void;
@@ -64,6 +68,7 @@ const menuItems: MenuItem[] = [
   { label: "虚拟课堂", icon: GraduationCap, section: "classroom" },
   { label: "知识库", icon: BookOpen, section: "knowledge" },
   { label: "长期记忆", icon: Brain, section: "memory" },
+  { label: "运行诊断", icon: Activity, section: "diagnostics" },
   { label: "历史记录", icon: Clock3, section: "history" },
   { label: "成长报告", icon: SquareChartGantt, section: "growth" }
 ];
@@ -81,6 +86,7 @@ export function Sidebar({
   onOpenHistory,
   onOpenKnowledge,
   onOpenMemory,
+  onOpenDiagnostics,
   onOpenClassroom,
   onOpenSpeakTraining,
   onNewConversation,
@@ -129,11 +135,13 @@ export function Sidebar({
                         ? onOpenKnowledge
                         : item.label === "长期记忆"
                           ? onOpenMemory
-                          : item.label === "历史记录"
-                            ? onOpenHistory
-                          : item.label === "成长报告"
-                            ? onOpenGrowth
-                            : undefined
+                          : item.label === "运行诊断"
+                            ? onOpenDiagnostics
+                            : item.label === "历史记录"
+                              ? onOpenHistory
+                              : item.label === "成长报告"
+                                ? onOpenGrowth
+                                : undefined
               }
               title={collapsed ? item.label : undefined}
             >

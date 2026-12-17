@@ -45,6 +45,7 @@ import {
 import { Sidebar } from "./components/Sidebar";
 import { ClassroomTrainingPage } from "./features/classroom/ClassroomTrainingPage";
 import { MemoryCenter } from "./features/memory/MemoryCenter";
+import { AgentRunsPage } from "./features/diagnostics/AgentRunsPage";
 import "./styles.css";
 
 type Attachment = {
@@ -8406,6 +8407,7 @@ function App() {
     | "chat"
     | "knowledge"
     | "memory"
+    | "diagnostics"
     | "history"
     | "growth"
     | "speak"
@@ -10826,6 +10828,10 @@ function App() {
           setActiveSection("memory");
           setActiveInsightMessageId(undefined);
         }}
+        onOpenDiagnostics={() => {
+          setActiveSection("diagnostics");
+          setActiveInsightMessageId(undefined);
+        }}
         onOpenClassroom={() => {
           setActiveSection("classroom");
           setActiveInsightMessageId(undefined);
@@ -10882,6 +10888,10 @@ function App() {
         ) : activeSection === "memory" ? (
           <div className="workspace-inner knowledge-workspace">
             <MemoryCenter onBackToChat={() => setActiveSection("chat")} />
+          </div>
+        ) : activeSection === "diagnostics" ? (
+          <div className="workspace-inner knowledge-workspace">
+            <AgentRunsPage onBackToChat={() => setActiveSection("chat")} />
           </div>
         ) : activeSection === "history" ? (
           <div className="workspace-inner knowledge-workspace">

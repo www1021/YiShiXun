@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { recordAgentRun } from "../ai/agentRunStore.js";
 import type {
   ClassroomActionRequest,
   ClassroomConfig,
@@ -111,6 +112,7 @@ export class ClassroomService {
         let memoryRefs: ClassroomMemoryRef[] = [];
 
         if (isPythonAgentRuntime()) {
+          const pythonStartedAt = Date.now();
           try {
             const pythonTurn = await runPythonClassroomTurn({
               state: { ...state, events: handledEvents },
@@ -127,11 +129,39 @@ export class ClassroomService {
                 teacherAction,
                 pythonTurn.reactions
               );
+              recordAgentRun({
+                task: "classroom.turn",
+                provider: pythonOrchestration.provider,
+                model: pythonOrchestration.model,
+                ok: true,
+                stoppedBy: pythonOrchestration.stoppedBy || "completed",
+                steps: pythonOrchestration.trace,
+                toolCallCount: pythonOrchestration.toolCallCount ?? 0,
+                promptTokens: 0,
+                completionTokens: 0,
+                totalTokens: 0,
+                latencyMs: Number.isFinite(pythonTurn.latencyMs)
+                  ? pythonTurn.latencyMs
+                  : Date.now() - pythonStartedAt
+              });
             }
           } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            recordAgentRun({
+              task: "classroom.turn",
+              ok: false,
+              stoppedBy: "error",
+              steps: [],
+              toolCallCount: 0,
+              promptTokens: 0,
+              completionTokens: 0,
+              totalTokens: 0,
+              latencyMs: Date.now() - pythonStartedAt,
+              error: message
+            });
             console.warn(
               "[classroom-agents] Python 课堂运行时失败，回退 Node 课堂链:",
-              error instanceof Error ? error.message : error
+              message
             );
           }
         }

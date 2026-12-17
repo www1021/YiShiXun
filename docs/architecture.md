@@ -165,6 +165,7 @@ flowchart LR
 | `POST /api/lesson-plans/generate/stream`、`/refine/stream` | 消费 `/agent/lesson/draft/stream`；SSE `done` 事件带 `review`（`LessonReviewSummary`：初评/复评分、修订轮次、`stoppedBy`、issues、suggestions、rounds） |
 | `GET /api/memory` | 代理 `/agent/memory/all`，返回 `{enabled, total, namespaces, items}`（非 python 运行时 `enabled:false`） |
 | `DELETE /api/memory/items/:key`、`DELETE /api/memory` | 代理删除单条（需传 `namespace`）/ 清空全部或指定命名空间，返回 `{removed}` |
+| `GET /api/ai/agent-runs` | 运行记录（`limit` / `task` 过滤）：课堂回合 `classroom.turn`（Python）、课堂调度 `classroom.orchestrator`（Node）、备课工作流 `lesson.workflow.generate\|refine`（Python），含逐节点轨迹、工具调用、耗时、token |
 
 ## 6. 配置与本地运行
 
@@ -196,7 +197,7 @@ Langfuse（可选）：配置 `LANGFUSE_PUBLIC_KEY/SECRET_KEY` 后自动上报 t
 ## 7. 测试与质量
 
 ```bash
-npm run test:ai     # Node AI 单测（45 用例，含契约/回退/控制/教案适配）
+npm run test:ai     # Node AI 单测（46 用例，含契约/回退/控制/教案适配/运行轨迹映射）
 npm run test:knowledge
 npm run test:agent  # pytest（59 passed / 2 skipped；集成用例需 env 开关）
 npm run eval:validate
@@ -212,6 +213,7 @@ npm run eval:validate
 - **Lesson workflow** 已接入 Node 的 `generate` 与 `refine` 路径；流式接口直接消费 Python `/agent/lesson/draft/stream` 的节点事件并转成前端进度（含评审分数、问题数、修订轮次），失败回退 Node 链。默认运行时为 `python`（`AGENT_RUNTIME=node` 可切回旧实现）。
 - **长期记忆召回** 目前是关键词重叠（零 embedding 成本、可解释），未接向量召回；`MemoryStore.search` 可扩展 embedder。
 - **长期记忆消费可观测**：`GET /api/memory` 与记忆管理页（查看/单条删除/清空）直接读同一份 `agent_runtime.db` Store；课堂回合响应带 `memoryRefs` 供前端做「本轮引用了 N 条长期记忆」轻提示；教案流式 `done.review` 让教研评审的分数、问题、修订轮次与引用文档对教师可见。记忆管理页目前只读+删除，不支持手动编辑。
+- **运行诊断与冒烟**：Python 运行时的节点 trace（`retrieve / orchestrate / student_actor / observer / draft / critic / revise`）经 `pythonTraceToAgentSteps` 映射为统一轨迹并写入 `agent_runs`，前端「运行诊断」页按任务筛选展示；本地 Ollama 不返回 token 用量，此类记录 token 记 0、页面显示「—」。`npm run smoke` 在独立端口（18790 / 18787）起服务并跑通健康检查 → 记忆 → 检索 → 建课 → 课堂回合 → 运行记录 → 教案流式生成，不依赖已有 dev 进程。
 - **真实 A/B 已跑但样本小**（2026-12-17，本地 qwen2.5:7b，详见 `docs/experiments/` 与 `docs/experiments/data/`）：课堂 node vs python（3 主题 × 4 轮 × 2 重复 = 24 轮/运行时，独立 14B 评委盲评 python 14:10、p≈0.54 不显著；python 均轮 19.7s vs 32.6s、LLM 100% vs 61.9%；node 每会话 5 类学生/2.63 人/轮/27 事件更丰富）；备课单次 vs 反思闭环（3 课题 7B 自评时盲评单次 2:1；扩到 5 课题 × 2 重复 + 独立 14B 评委后闭环 7:3 胜、82.8→85.3，但耗时 3.1 倍、p≈0.34 不显著）；记忆开/关（10 轮 × 2 重复 = 20 样本，独立 14B 评委盲评 12:8、p≈0.50 不显著、延迟无显著差异）。均未达统计显著，只作方向性信号；下一步用非 Qwen 系列评委复核。
 - **Langfuse 未配置真实云端 key**：traces/prompt/datasets 代码链路已接入并通过无 key no-op 与 fake client 单测，但未在真实 Langfuse 项目上验证上报与 dataset experiment（与 Node 侧一致，属可选观测能力）。
 - **不做**：全量 Python 重写、前端重做、同时引入多个向量库、为凑关键词堆砌组件。

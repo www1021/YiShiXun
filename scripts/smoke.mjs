@@ -1,0 +1,424 @@
+#!/usr/bin/env node
+/**
+ * YiShiXun 端到端冒烟脚本（零依赖，Node 22+ 原生 fetch）。
+ *
+ * 一条命令起 Python Agent Service + Node BFF，按真实用户路径走一遍：
+ *   健康检查 → 运行时/Agent 可达 → 长期记忆 → 知识检索 → 建课 → 课堂回合（Python）
+ *   → 运行记录落库 → 教案流式生成（Python 反思闭环）→ 运行记录落库
+ *
+ * 用法：
+ *   npm run smoke                 # 完整链路（需本机 Ollama 已 pull qwen2.5:7b 与 bge-m3）
+ *   npm run smoke -- --skip-lesson  # 跳过较慢的教案生成（约 45s）
+ *
+ * 环境变量：
+ *   SMOKE_AGENT_PORT（默认 18790）、SMOKE_BFF_PORT（默认 18787）
+ *   SMOKE_SKIP_LESSON=1、SMOKE_LESSON_TIMEOUT_MS（默认 240000）
+ */
+import { spawn } from "node:child_process";
+import path from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(scriptDir, "..");
+const agentPort = Number(process.env.SMOKE_AGENT_PORT || 18790);
+const bffPort = Number(process.env.SMOKE_BFF_PORT || 18787);
+const agentUrl = `http://127.0.0.1:${agentPort}`;
+const bffUrl = `http://127.0.0.1:${bffPort}`;
+const skipLesson =
+  process.argv.includes("--skip-lesson") || process.env.SMOKE_SKIP_LESSON === "1";
+const lessonTimeoutMs = Number(process.env.SMOKE_LESSON_TIMEOUT_MS || 240000);
+
+const children = [];
+const logs = new Map();
+const startedAt = Date.now();
+const results = [];
+
+function startProcess(name, command, args, options = {}) {
+  const child = spawn(command, args, {
+    cwd: options.cwd || repoRoot,
+    env: { ...process.env, ...(options.env || {}) },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  const lines = [];
+  logs.set(name, lines);
+  const collect = (chunk) => {
+    for (const line of chunk.toString().split(/\r?\n/)) {
+      if (line.trim()) {
+        lines.push(line);
+        if (lines.length > 60) {
+          lines.shift();
+        }
+      }
+    }
+  };
+  child.stdout?.on("data", collect);
+  child.stderr?.on("data", collect);
+  child.on("exit", (code, signal) => {
+    if (!stopping && code !== 0 && signal !== "SIGTERM") {
+      console.error(`[${name}] 进程提前退出：code=${code} signal=${signal}`);
+    }
+  });
+  children.push({ name, child });
+  return child;
+}
+
+let stopping = false;
+async function stopAll() {
+  if (stopping) {
+    return;
+  }
+  stopping = true;
+  await Promise.all(
+    children.map(
+      ({ child }) =>
+        new Promise((resolve) => {
+          if (child.exitCode !== null || child.killed) {
+            resolve();
+            return;
+          }
+          const timer = setTimeout(() => {
+            try {
+              child.kill("SIGKILL");
+            } catch {
+              // ignore
+            }
+            resolve();
+          }, 3000);
+          child.once("exit", () => {
+            clearTimeout(timer);
+            resolve();
+          });
+          try {
+            child.kill("SIGTERM");
+          } catch {
+            clearTimeout(timer);
+            resolve();
+          }
+        })
+    )
+  );
+}
+
+process.on("SIGINT", async () => {
+  await stopAll();
+  process.exit(130);
+});
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForOk(url, timeoutMs, label) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError = "";
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
+      if (response.ok) {
+        return;
+      }
+      lastError = `HTTP ${response.status}`;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+    }
+    await sleep(500);
+  }
+  throw new Error(`${label} 在 ${timeoutMs}ms 内未就绪：${lastError}`);
+}
+
+async function requestJson(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      "content-type": "application/json",
+      ...(options.headers || {})
+    },
+    signal: options.signal || AbortSignal.timeout(30000)
+  });
+  const text = await response.text();
+  let body;
+  try {
+    body = text ? JSON.parse(text) : {};
+  } catch {
+    body = { raw: text.slice(0, 300) };
+  }
+  return { status: response.status, body, text };
+}
+
+function assert(condition, message) {
+  if (!condition) {
+    throw new Error(message);
+  }
+}
+
+async function step(name, fn) {
+  const started = Date.now();
+  try {
+    const detail = await fn();
+    results.push({ name, ok: true, detail: detail || "", ms: Date.now() - started });
+    console.log(`✓ ${name}${detail ? ` — ${detail}` : ""} (${Date.now() - started}ms)`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    results.push({ name, ok: false, detail: message, ms: Date.now() - started });
+    console.log(`✗ ${name} — ${message} (${Date.now() - started}ms)`);
+    throw error;
+  }
+}
+
+async function readLessonStream(body) {
+  const response = await fetch(`${bffUrl}/api/lesson-plans/generate/stream`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "text/event-stream" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(lessonTimeoutMs)
+  });
+  if (!response.ok || !response.body) {
+    throw new Error(`流式接口返回 HTTP ${response.status}`);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const state = { done: null, error: null, phaseCount: 0, citationCount: 0 };
+  const handleBlock = (block) => {
+    let event = "message";
+    const dataLines = [];
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith("event:")) {
+        event = line.slice(6).trim() || "message";
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).replace(/^ /, ""));
+      }
+    }
+    if (!dataLines.length) {
+      return;
+    }
+    let payload;
+    try {
+      payload = JSON.parse(dataLines.join("\n"));
+    } catch {
+      return;
+    }
+    if (event === "phase") {
+      state.phaseCount += 1;
+    } else if (event === "citation") {
+      state.citationCount += 1;
+    } else if (event === "done") {
+      state.done = payload;
+    } else if (event === "error") {
+      state.error = payload?.message || "流式响应出错";
+    }
+  };
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) {
+      break;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    const blocks = buffer.split(/\r?\n\r?\n/);
+    buffer = blocks.pop() || "";
+    for (const block of blocks) {
+      handleBlock(block);
+    }
+  }
+  if (buffer.trim()) {
+    handleBlock(buffer);
+  }
+  return state;
+}
+
+function dumpLogs() {
+  for (const [name, lines] of logs) {
+    if (!lines.length) {
+      continue;
+    }
+    console.log(`\n--- ${name} 最近日志 ---`);
+    for (const line of lines.slice(-15)) {
+      console.log(line);
+    }
+  }
+}
+
+async function main() {
+  console.log(`启动冒烟环境：Python Agent ${agentUrl} · Node BFF ${bffUrl}`);
+  startProcess(
+    "agent",
+    "uv",
+    ["run", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(agentPort)],
+    { cwd: path.join(repoRoot, "agent-service") }
+  );
+  await waitForOk(`${agentUrl}/health`, 90000, "Python Agent Service");
+
+  startProcess(
+    "bff",
+    path.join(repoRoot, "node_modules", ".bin", "tsx"),
+    ["server/index.ts"],
+    {
+      env: {
+        PORT: String(bffPort),
+        AGENT_RUNTIME: "python",
+        AGENT_SERVICE_URL: agentUrl
+      }
+    }
+  );
+  await waitForOk(`${bffUrl}/api/health`, 30000, "Node BFF");
+
+  const session = { sessionId: "", knowledgeBaseIds: [] };
+
+  await step("Python Agent 健康检查", async () => {
+    const { status, body } = await requestJson(`${agentUrl}/health`);
+    assert(status === 200 && body.ok === true, `health 返回异常：${JSON.stringify(body).slice(0, 200)}`);
+    return `langgraph ${body.langgraph || "?"} · qdrant=${body.qdrantMode || "?"}`;
+  });
+
+  await step("Node BFF 默认运行时 = python", async () => {
+    const { status, body } = await requestJson(`${bffUrl}/api/health`);
+    assert(status === 200 && body.ok === true, "health 未返回 ok");
+    assert(body.agentRuntime === "python", `agentRuntime=${body.agentRuntime}，期望 python`);
+    return "agentRuntime=python";
+  });
+
+  await step("Agent 服务可达", async () => {
+    const { status, body } = await requestJson(`${bffUrl}/api/agent/status`);
+    assert(status === 200, `status 接口 HTTP ${status}`);
+    assert(body?.service?.reachable === true, "Python Agent Service 不可达");
+    return `reachable · ${body.service.latencyMs}ms`;
+  });
+
+  await step("长期记忆接口可用", async () => {
+    const { status, body } = await requestJson(`${bffUrl}/api/memory`);
+    assert(status === 200, `记忆接口 HTTP ${status}`);
+    assert(body.enabled === true, "长期记忆未启用");
+    assert(Array.isArray(body.items), "items 不是数组");
+    return `${body.total} 条 · ${Object.keys(body.namespaces || {}).length} 个分组`;
+  });
+
+  await step("知识库列表与检索", async () => {
+    const bases = await requestJson(`${bffUrl}/api/knowledge/bases`);
+    const list = Array.isArray(bases.body?.bases) ? bases.body.bases : [];
+    const kb = list.find((item) => typeof item?.id === "string" && item.id.startsWith("kb_"));
+    session.knowledgeBaseIds = kb ? [kb.id] : [];
+    const { status, body } = await requestJson(`${bffUrl}/api/knowledge/search`, {
+      method: "POST",
+      body: JSON.stringify({
+        query: "分数的意义 教学设计",
+        knowledgeBaseIds: session.knowledgeBaseIds,
+        topK: 3
+      })
+    });
+    assert(status === 200, `检索接口 HTTP ${status}`);
+    assert(Array.isArray(body.citations), "citations 不是数组");
+    return `${session.knowledgeBaseIds.length ? "kb_ 走 Python RAG" : "本地知识库"} · ${body.citations.length} 条引用`;
+  });
+
+  await step("创建虚拟课堂", async () => {
+    const { status, body } = await requestJson(`${bffUrl}/api/classroom/create`, {
+      method: "POST",
+      body: JSON.stringify({
+        subject: "数学",
+        grade: "五年级",
+        topic: "分数的意义",
+        classType: "常规课",
+        trainingGoal: "引导学生理解分数的意义，能用分数描述部分与整体的关系",
+        difficulty: "中等",
+        knowledgeBaseIds: session.knowledgeBaseIds
+      })
+    });
+    assert(status === 201 || status === 200, `建课 HTTP ${status}: ${body?.message || ""}`);
+    assert(typeof body.sessionId === "string" && body.sessionId, "缺少 sessionId");
+    assert((body.classroomState?.students || []).length >= 3, "虚拟学生数量不足");
+    session.sessionId = body.sessionId;
+    return `${body.classroomState.students.length} 名学生 · session=${body.sessionId.slice(0, 8)}`;
+  });
+
+  await step("课堂回合（Python LangGraph）", async () => {
+    const turnStarted = Date.now();
+    const { status, body } = await requestJson(
+      `${bffUrl}/api/classroom/teacher-speak`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          sessionId: session.sessionId,
+          teacherText: "同学们，谁能说说分数的意义是什么？能举个例子吗？"
+        }),
+        signal: AbortSignal.timeout(180000)
+      }
+    );
+    assert(status === 200, `课堂回合 HTTP ${status}: ${body?.message || ""}`);
+    const state = body.classroomState;
+    assert(state && Array.isArray(state.timeline), "响应缺少 classroomState.timeline");
+    const spoken = state.timeline.filter((item) => item.role === "student");
+    assert(spoken.length > 0, "本轮没有学生回应");
+    const memoryRefs = Array.isArray(body.memoryRefs) ? body.memoryRefs : [];
+    return `${Date.now() - turnStarted}ms · 学生发言 ${spoken.length} 条 · 引用记忆 ${memoryRefs.length} 条`;
+  });
+
+  await step("课堂运行记录写入 /api/ai/agent-runs", async () => {
+    const { status, body } = await requestJson(`${bffUrl}/api/ai/agent-runs?limit=10`);
+    assert(status === 200 && Array.isArray(body.runs), "agent-runs 返回异常");
+    const run = body.runs.find(
+      (item) =>
+        item.task === "classroom.turn" &&
+        new Date(item.createdAt).getTime() >= startedAt - 2000
+    );
+    assert(run, "未找到本次冒烟产生的 classroom.turn 运行记录");
+    assert(run.trace?.length > 0, "运行记录缺少轨迹步骤");
+    return `${run.trace.length} 步 · ${run.latencyMs}ms · stoppedBy=${run.stoppedBy}`;
+  });
+
+  if (skipLesson) {
+    console.log("（已跳过教案流式生成：--skip-lesson）");
+  } else {
+    await step("教案流式生成（Python 反思闭环）", async () => {
+      const lessonStarted = Date.now();
+      const state = await readLessonStream({
+        subject: "数学",
+        grade: "五年级",
+        topic: "分数的意义",
+        duration: "40分钟",
+        textbookContext: "人教版五年级下册第四单元《分数的意义》",
+        studentProfile: "学生已认识简单的分数，但对单位“1”的理解不牢固。",
+        knowledgeBaseIds: session.knowledgeBaseIds,
+        skills: []
+      });
+      assert(!state.error, `流式返回错误：${state.error}`);
+      assert(state.done, "流式响应没有 done 事件");
+      const sections = state.done.draft?.sections || [];
+      assert(sections.length >= 3, `教案章节不足：${sections.length}`);
+      const review = state.done.review;
+      assert(review && typeof review.revisionCount === "number", "done 事件缺少 review 评审摘要");
+      return `${Date.now() - lessonStarted}ms · ${sections.length} 章节 · 初评 ${review.initialScore ?? "—"} → 复评 ${review.finalScore ?? "—"} · 修订 ${review.revisionCount} 轮 · ${review.stoppedBy}`;
+    });
+
+    await step("备课运行记录写入 /api/ai/agent-runs", async () => {
+      const { status, body } = await requestJson(`${bffUrl}/api/ai/agent-runs?limit=10`);
+      assert(status === 200 && Array.isArray(body.runs), "agent-runs 返回异常");
+      const run = body.runs.find(
+        (item) =>
+          typeof item.task === "string" &&
+          item.task.startsWith("lesson.workflow.") &&
+          new Date(item.createdAt).getTime() >= startedAt - 2000
+      );
+      assert(run, "未找到本次冒烟产生的 lesson.workflow 运行记录");
+      assert(run.trace?.length > 0, "备课运行记录缺少轨迹步骤");
+      return `${run.task} · ${run.trace.length} 步 · ${run.latencyMs}ms · ${run.stoppedBy}`;
+    });
+  }
+
+  const failed = results.filter((item) => !item.ok);
+  console.log(`\n冒烟完成：${results.length - failed.length}/${results.length} 通过，总耗时 ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
+  if (failed.length) {
+    dumpLogs();
+    process.exitCode = 1;
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(`\n冒烟失败：${error instanceof Error ? error.message : String(error)}`);
+  dumpLogs();
+  process.exitCode = 1;
+} finally {
+  await stopAll();
+}

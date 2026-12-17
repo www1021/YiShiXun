@@ -18,7 +18,8 @@ import {
 } from "./evaluationService.js";
 import { hasConfiguredChatProvider, listChatProviders } from "./ai/gateway.js";
 import { getLlmUsageSummary } from "./ai/usageStore.js";
-import { listAgentRuns } from "./ai/agentRunStore.js";
+import { listAgentRuns, recordAgentRun } from "./ai/agentRunStore.js";
+import { pythonTraceToAgentSteps } from "./ai/pythonRunTrace.js";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { callAgentService, checkAgentServiceStatus, getAgentRuntimeMode } from "./agentClient.js";
@@ -3171,6 +3172,47 @@ function applyPythonLessonStep(
   }
 }
 
+/**
+ * 把一次 Python 备课工作流（生成 / 优化）的节点轨迹写入 agent_runs，
+ * 让 /api/ai/agent-runs 与运行诊断页同时覆盖 Python 运行时；本地模型不返回 token 用量，统一记 0。
+ */
+function recordPythonLessonRun(options: {
+  ok: boolean;
+  mode: "generate" | "refine";
+  meta?: LessonWorkflowMeta;
+  error?: string;
+  startedAt: number;
+}) {
+  const { ok, mode, meta, error, startedAt } = options;
+  try {
+    recordAgentRun({
+      task: `lesson.workflow.${mode}`,
+      provider: meta?.provider,
+      model: meta?.model,
+      ok,
+      stoppedBy: meta?.stoppedBy || (ok ? "completed" : "error"),
+      steps: pythonTraceToAgentSteps(meta?.trace, {
+        provider: meta?.provider,
+        model: meta?.model
+      }),
+      toolCallCount: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      latencyMs:
+        typeof meta?.workflowLatencyMs === "number" && meta.workflowLatencyMs > 0
+          ? meta.workflowLatencyMs
+          : Date.now() - startedAt,
+      error
+    });
+  } catch (recordError) {
+    console.warn(
+      "[agent-runs] 记录备课运行失败:",
+      recordError instanceof Error ? recordError.message : recordError
+    );
+  }
+}
+
 async function streamLessonPlanRequest(
   request: express.Request,
   response: express.Response,
@@ -3252,6 +3294,7 @@ async function streamLessonPlanRequest(
           );
           tracker.emit("py-retrieve");
 
+          const pythonLessonStartedAt = Date.now();
           try {
             const result = await streamPythonLessonWorkflow(
               input,
@@ -3265,7 +3308,19 @@ async function streamLessonPlanRequest(
             );
             draft = result.draft;
             workflowMeta = result.meta;
+            recordPythonLessonRun({
+              ok: true,
+              mode,
+              meta: result.meta,
+              startedAt: pythonLessonStartedAt
+            });
           } catch (error) {
+            recordPythonLessonRun({
+              ok: false,
+              mode,
+              error: error instanceof Error ? error.message : String(error),
+              startedAt: pythonLessonStartedAt
+            });
             console.warn(
               "[lesson-workflow] Python 备课工作流失败，回退 Node 教案链:",
               error instanceof Error ? error.message : error
@@ -3542,11 +3597,13 @@ async function createLessonPlanDraftWithOptionalAi({
     },
     async (observation) => {
       if (isPythonAgentRuntime() && (mode === "generate" || currentDraft)) {
+        const pythonLessonStartedAt = Date.now();
         try {
           const { draft: pythonDraft, meta } = await runPythonLessonWorkflow(input, {
             mode,
             currentDraft
           });
+          recordPythonLessonRun({ ok: true, mode, meta, startedAt: pythonLessonStartedAt });
           observation.update({
             output: {
               source: "python-workflow",
@@ -3560,6 +3617,12 @@ async function createLessonPlanDraftWithOptionalAi({
           });
           return pythonDraft;
         } catch (error) {
+          recordPythonLessonRun({
+            ok: false,
+            mode,
+            error: error instanceof Error ? error.message : String(error),
+            startedAt: pythonLessonStartedAt
+          });
           console.warn(
             "[lesson-workflow] Python 备课工作流失败，回退 Node 教案链:",
             error instanceof Error ? error.message : error

@@ -8,6 +8,7 @@ import type {
   TeacherActionAnalysis
 } from "./classroomTypes.js";
 import type { AgentTraceStep } from "../ai/toolLoop.js";
+import { pythonTraceToAgentSteps } from "../ai/pythonRunTrace.js";
 import type { ClassroomOrchestrationPlan } from "./classroomOrchestratorAgent.js";
 
 /**
@@ -197,16 +198,7 @@ function toAgentTraceSteps(
   provider?: string,
   model?: string
 ): AgentTraceStep[] {
-  return steps.map((step, index) => ({
-    index,
-    type: step.node === "retrieve" ? "tool" : "llm",
-    ok: step.ok !== false,
-    latencyMs: Number.isFinite(step.latencyMs) ? step.latencyMs : 0,
-    provider,
-    model,
-    toolName: step.node === "retrieve" ? "rag_search" : undefined,
-    resultPreview: step.detail ? `${step.node}: ${step.detail}`.slice(0, 200) : step.node
-  }));
+  return pythonTraceToAgentSteps(steps, { provider, model });
 }
 
 export function pythonPlanToOrchestration(

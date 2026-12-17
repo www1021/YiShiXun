@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { ClassroomService } from "./classroomService.js";
 import {
@@ -9,6 +12,12 @@ import {
   syncPythonClassroomControl
 } from "./pythonClassroomRuntime.js";
 import type { PythonClassroomTurnResponse } from "./pythonClassroomRuntime.js";
+
+// 课堂回合会写 agent_runs；测试改用临时库，避免污染本地 data/agent-runs.db
+process.env.AGENT_RUNS_DB_PATH = path.join(
+  os.tmpdir(),
+  `yishixun-classroom-runs-${randomUUID()}.db`
+);
 
 type CapturedRequest = { url: string; body: Record<string, unknown> };
 

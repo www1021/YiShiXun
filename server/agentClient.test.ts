@@ -22,15 +22,17 @@ async function withServer(
   }
 }
 
-test("agent runtime mode defaults to node and switches with AGENT_RUNTIME", () => {
+test("agent runtime mode defaults to python and switches with AGENT_RUNTIME", () => {
   const previous = process.env.AGENT_RUNTIME;
   try {
     delete process.env.AGENT_RUNTIME;
-    assert.equal(getAgentRuntimeMode(), "node");
+    assert.equal(getAgentRuntimeMode(), "python");
     process.env.AGENT_RUNTIME = " Python ";
     assert.equal(getAgentRuntimeMode(), "python");
-    process.env.AGENT_RUNTIME = "unknown";
+    process.env.AGENT_RUNTIME = "node";
     assert.equal(getAgentRuntimeMode(), "node");
+    process.env.AGENT_RUNTIME = "unknown";
+    assert.equal(getAgentRuntimeMode(), "python");
   } finally {
     if (previous === undefined) {
       delete process.env.AGENT_RUNTIME;

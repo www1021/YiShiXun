@@ -22,7 +22,7 @@
 
 易师训把师范生的真实教学过程（**教案 → 说课 → 模拟课堂 → 实习反思**）变成一条可复现、可复盘、可沉淀的训练闭环：多智能体虚拟学生实时参与课堂，每一次训练都产生结构化证据，并汇聚为可追溯的成长档案。
 
-后端采用 **Node BFF + Python Agent Service** 双服务架构：Express 保留业务与状态，FastAPI + LangGraph 承载多智能体编排、RAG 2.0、长期记忆、反思闭环工作流与 MCP Client，通过 `AGENT_RUNTIME=node|python` 开关增量切换，Python 不可用时自动回退旧链路。
+后端采用 **Node BFF + Python Agent Service** 双服务架构：Express 保留业务与状态，FastAPI + LangGraph 承载多智能体编排、RAG 2.0、长期记忆、反思闭环工作流与 MCP Client，默认走 Python Agent Runtime（`AGENT_RUNTIME=node` 可切回旧 TS 实现），Python 不可用时自动回退旧链路。
 
 ## 核心能力
 
@@ -131,7 +131,7 @@ docker compose up -d qdrant                       # 或 QDRANT_MODE=local 免容
 ollama pull bge-m3 && ollama pull qwen2.5:7b
 npm run rag:reindex                               # 将 knowledge.db 索引进 RAG 2.0
 
-# 在 .env 中设置 AGENT_RUNTIME=python 后启动三端
+# 启动三端（默认即 AGENT_RUNTIME=python，同时起 Node BFF / Vite / Python Agent Service）
 npm run dev                                       # server :8787 + client :5173 + agent :8790
 ```
 
@@ -207,7 +207,7 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 ## 已知局限
 
 - 真实模型 A/B 样本较小（3 轮 / 3 课题、单次运行、同模型盲评），仅作方向性信号，不宣称统计显著；
-- 默认运行时仍为 `node`；设为 `AGENT_RUNTIME=python` 后，教案的生成与优化（`generate` / `refine`）都走 Python LangGraph 工作流并推送逐节点进度（检索 → 初稿/诊断 → 评审打分 → 修订 → 复评 → 定稿），失败自动回退 Node 链；
+- 默认运行时为 `python`（`AGENT_RUNTIME=node` 可切回旧 TS 实现）；教案的生成与优化（`generate` / `refine`）都走 Python LangGraph 工作流并推送逐节点进度（检索 → 初稿/诊断 → 评审打分 → 修订 → 复评 → 定稿），失败自动回退 Node 链；
 - 长期记忆召回基于关键词重叠而非向量，按 `student_type` 聚合而非学生个体；
 - 本地 7B 模型纯文本约 0.6–0.65s/字，长会话摘要与高并发未压测；
 - `/mcp` 与 `/api/classroom/control` 为本地开发 / 演示端点，当前未接入鉴权，请勿直接暴露公网。

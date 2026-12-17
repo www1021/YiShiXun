@@ -1,7 +1,7 @@
 # YiShiXun Agent 架构说明
 
 > 业务与模型能力解耦：Node Express 仍是业务 BFF 与状态 owner；Python Agent Service 承载 LangGraph 编排、RAG、记忆与工作流。
-> 所有能力通过 `AGENT_RUNTIME=node|python` 开关切换，默认 `node`（旧实现），随时可回退。
+> 所有能力通过 `AGENT_RUNTIME=node|python` 开关切换，默认 `python`（`node` 为旧实现，随时可回退；Python 不可用时自动降级）。
 
 ## 1. 总体架构
 
@@ -181,7 +181,7 @@ npm run rag:reindex
 
 # 4) 一键起三个进程：Node BFF(8787) + Vite(5173) + Python Agent(8790)
 npm run dev
-# 默认 AGENT_RUNTIME=node；要启用 Python 运行时在 .env 设 AGENT_RUNTIME=python
+# 默认 AGENT_RUNTIME=python（同时启动三端）；切回旧 TS 实现可设 AGENT_RUNTIME=node
 ```
 
 关键环境变量见 `.env.example`：`AGENT_RUNTIME`、`AGENT_SERVICE_URL`、`AGENT_CLASSROOM_TIMEOUT_MS`、`AGENT_LESSON_TIMEOUT_MS`、`OLLAMA_MODEL`、`OLLAMA_BASE_URL`、`QDRANT_MODE`（`server|local`）、`QDRANT_URL`、`QDRANT_COLLECTION`、`AGENT_EMBEDDING_MODEL/DIM`、`RAG_*`、`NODE_KNOWLEDGE_DB_PATH`、`NODE_MCP_URL`、`LANGFUSE_*` 等。
@@ -206,7 +206,7 @@ npm run eval:validate
 
 ## 8. 已知取舍与待办
 
-- **Lesson workflow** 已接入 Node 的 `generate` 与 `refine` 路径；流式接口直接消费 Python `/agent/lesson/draft/stream` 的节点事件并转成前端进度（含评审分数、问题数、修订轮次），失败回退 Node 链。默认运行时仍为 `node`，需显式设置 `AGENT_RUNTIME=python`。
+- **Lesson workflow** 已接入 Node 的 `generate` 与 `refine` 路径；流式接口直接消费 Python `/agent/lesson/draft/stream` 的节点事件并转成前端进度（含评审分数、问题数、修订轮次），失败回退 Node 链。默认运行时为 `python`（`AGENT_RUNTIME=node` 可切回旧实现）。
 - **长期记忆召回** 目前是关键词重叠（零 embedding 成本、可解释），未接向量召回；`MemoryStore.search` 可扩展 embedder。
 - **真实 A/B 已跑但样本小**（2026-12-17，本地 qwen2.5:7b，详见 `docs/experiments/` 与 `docs/experiments/data/`）：课堂 node vs python（3 主题 × 4 轮 × 2 重复 = 24 轮/运行时，独立 14B 评委盲评 python 14:10、p≈0.54 不显著；python 均轮 19.7s vs 32.6s、LLM 100% vs 61.9%；node 每会话 5 类学生/2.63 人/轮/27 事件更丰富）；备课单次 vs 反思闭环（3 课题 7B 自评时盲评单次 2:1；扩到 5 课题 × 2 重复 + 独立 14B 评委后闭环 7:3 胜、82.8→85.3，但耗时 3.1 倍、p≈0.34 不显著）；记忆开/关（10 轮 × 2 重复 = 20 样本，独立 14B 评委盲评 12:8、p≈0.50 不显著、延迟无显著差异）。均未达统计显著，只作方向性信号；下一步用非 Qwen 系列评委复核。
 - **Langfuse 未配置真实云端 key**：traces/prompt/datasets 代码链路已接入并通过无 key no-op 与 fake client 单测，但未在真实 Langfuse 项目上验证上报与 dataset experiment（与 Node 侧一致，属可选观测能力）。

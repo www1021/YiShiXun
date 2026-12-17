@@ -19,7 +19,7 @@
 - Node BFF 集成（`AGENT_RUNTIME=python`）：
   - `server/classroom/pythonClassroomRuntime.ts`：Node `ClassroomState` → Python `stateSummary`；Python `plan/reactions` → Node `ClassroomOrchestrationPlan` / `StudentReaction`；trace 映射为 `AgentTraceStep`；
   - `classroomService.teacherSpeak` 在 python 模式下先走 Python，失败自动回退 Node 原链；`applyAgentReactions` 把外部反应落回学生记忆/状态/指标；
-  - `/api/classroom/control` 与 MCP `control_classroom` 在 python 模式下同步到 Python 运行时；`AGENT_RUNTIME=node`（默认）完全走旧实现。
+  - `/api/classroom/control` 与 MCP `control_classroom` 在 python 模式下同步到 Python 运行时；`AGENT_RUNTIME=node` 完全走旧实现（注：该实验完成时默认值为 `node`，现已默认切到 `python`）。
 - Node 课堂链路 LLM 超时改为可用 `CLASSROOM_LLM_TIMEOUT_MS` 统一放大（默认仍保留原短超时：学生回答 4.5s / 调度 6s / 观察 8s），便于用本地 Ollama 做真实 A/B。
 
 ## 验证与指标

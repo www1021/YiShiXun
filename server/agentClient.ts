@@ -22,7 +22,10 @@ function describeError(error: unknown) {
 }
 
 export function getAgentRuntimeMode(): AgentRuntimeMode {
-  return (process.env.AGENT_RUNTIME || "").trim().toLowerCase() === "python" ? "python" : "node";
+  // 默认走 Python Agent Runtime；显式设置 AGENT_RUNTIME=node 可切回旧 TS 实现。
+  // Python 服务不可用时，各调用点会自动回退到 Node 旧链。
+  const configured = (process.env.AGENT_RUNTIME || "").trim().toLowerCase();
+  return configured === "node" ? "node" : "python";
 }
 
 export function getAgentServiceUrl(): string {

@@ -227,6 +227,38 @@ def sanitize_critique(raw: Any, draft: dict[str, Any], lesson_input: dict[str, A
     }
 
 
+def build_critic_prompt(draft: dict[str, Any], lesson_input: dict[str, Any]) -> str:
+    return (
+        "教案（JSON）：\n"
+        + _to_json(draft)
+        + f"\n原始要求：学科={lesson_input.get('subject')}，年级={lesson_input.get('grade')}，"
+        f"课题={lesson_input.get('topic')}，学情={str(lesson_input.get('studentProfile') or '')[:120]}\n请输出评审 JSON。"
+    )
+
+
+async def review_lesson_draft(
+    llm: ChatJsonClient,
+    draft: dict[str, Any],
+    lesson_input: dict[str, Any],
+) -> tuple[dict[str, Any], bool, str | None]:
+    """评审一份教案：优先 LLM 五维评审，失败或格式不符时回退规则评审。
+
+    备课工作流的 critic 节点与 A2A「教研评审 Agent」共用这一实现。
+    返回 (critique, ok, error)，ok 表示是否由 LLM 完成了有效评审。
+    """
+    try:
+        raw = await llm.chat_json(
+            resolve_prompt("lesson_critic", LESSON_CRITIC_SYSTEM),
+            build_critic_prompt(draft, lesson_input),
+            max_tokens=700,
+            temperature=0.1,
+        )
+        result = sanitize_critique(raw, draft, lesson_input)
+        return result, result.get("source") == "llm", None
+    except LlmError as exc:
+        return rule_critique(draft, lesson_input), False, str(exc)
+
+
 def _format_knowledge(knowledge: list[dict[str, Any]]) -> str:
     if not knowledge:
         return "（未检索到知识库参考，请基于通用教学法撰写，不要编造课标条文。）"
@@ -374,23 +406,7 @@ def build_lesson_graph(
         lesson_input = state.get("input") or {}
         ok = True
         error: str | None = None
-        try:
-            raw = await llm.chat_json(
-                resolve_prompt("lesson_critic", LESSON_CRITIC_SYSTEM),
-                "教案（JSON）：\n"
-                + _to_json(draft_value)
-                + f"\n原始要求：学科={lesson_input.get('subject')}，年级={lesson_input.get('grade')}，"
-                f"课题={lesson_input.get('topic')}，学情={str(lesson_input.get('studentProfile') or '')[:120]}\n请输出评审 JSON。",
-                max_tokens=700,
-                temperature=0.1,
-            )
-            critique_result = sanitize_critique(raw, draft_value, lesson_input)
-            if critique_result.get("source") != "llm":
-                ok = False
-        except LlmError as exc:
-            critique_result = rule_critique(draft_value, lesson_input)
-            ok = False
-            error = str(exc)
+        critique_result, ok, error = await review_lesson_draft(llm, draft_value, lesson_input)
         latency = round((time.perf_counter() - started) * 1000, 1)
         detail = (
             f"overall={critique_result.get('overallScore')} source={critique_result.get('source')} "

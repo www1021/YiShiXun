@@ -3,8 +3,9 @@
  * YiShiXun 端到端冒烟脚本（零依赖，Node 22+ 原生 fetch）。
  *
  * 一条命令起 Python Agent Service + Node BFF，按真实用户路径走一遍：
- *   健康检查 → 运行时/Agent 可达 → 长期记忆 → MCP（内置 Node + 第三方 Filesystem）→ 知识检索
- *   → 建课 → 课堂回合（Python）→ 运行记录落库 → 教案流式生成（Python 反思闭环）→ 运行记录落库
+ *   健康检查 → 运行时/Agent 可达 → 长期记忆 → MCP（内置 Node + 第三方 Filesystem）
+ *   → A2A（Agent Card + 教研评审 + 运行记录）→ 知识检索 → 建课 → 课堂回合（Python）
+ *   → 运行记录落库 → 教案流式生成（Python 反思闭环）→ 运行记录落库
  *
  * 用法：
  *   npm run smoke                 # 完整链路（需本机 Ollama 已 pull qwen2.5:7b 与 bge-m3）
@@ -334,6 +335,61 @@ async function main() {
     const text = (fsCall.body?.result?.content || []).map((item) => item.text || "").join("\n");
     assert(text.includes("示例教研资料"), `Filesystem MCP 未返回示例文件：${text.slice(0, 120)}`);
     return `node ${node.toolCount} 工具 · filesystem ${filesystem.toolCount} 工具 · 读取到示例资料`;
+  });
+
+  await step("A2A：Agent Card 发现 + 教研评审协作（协议演示）", async () => {
+    const card = await requestJson(`${agentUrl}/.well-known/agent-card.json`);
+    assert(card.status === 200, `Agent Card HTTP ${card.status}`);
+    assert(
+      (card.body?.skills || []).some((skill) => skill.id === "lesson_review"),
+      "Agent Card 缺少 lesson_review 技能"
+    );
+    assert(String(card.body?.url || "").endsWith("/a2a"), `Agent Card url 异常：${card.body?.url}`);
+    const a2aStarted = Date.now();
+    const review = await requestJson(`${bffUrl}/api/a2a/lesson-review`, {
+      method: "POST",
+      body: JSON.stringify({
+        lessonInput: {
+          subject: "数学",
+          grade: "五年级",
+          topic: "分数的意义",
+          studentProfile: "学生已认识简单分数，但对单位“1”理解不稳固。"
+        },
+        draft: {
+          title: "分数的意义 教学设计",
+          sections: [
+            { heading: "教学目标", bullets: ["理解单位“1”", "能举例说明分数"] },
+            { heading: "教学重难点", bullets: ["重点：理解分数的意义"] },
+            { heading: "学情分析", body: "学生对单位“1”理解不稳固。" },
+            { heading: "教学过程", bullets: ["导入 5 分钟", "新授 15 分钟", "练习 12 分钟", "总结 3 分钟"] },
+            { heading: "评价设计", bullets: ["课堂提问与练习反馈"] },
+            { heading: "作业设计", bullets: ["完成课后第 1-2 题"] }
+          ]
+        }
+      }),
+      signal: AbortSignal.timeout(150000)
+    });
+    assert(
+      review.status === 200 && review.body?.ok === true,
+      `A2A 教研评审失败：${review.body?.message || review.status}`
+    );
+    assert(review.body?.task?.state === "completed", `A2A 任务状态异常：${review.body?.task?.state}`);
+    assert(typeof review.body?.review?.overallScore === "number", "A2A Artifact 缺少 overallScore");
+    const dimensions = review.body?.review?.critique?.dimensions || [];
+    assert(dimensions.length >= 5, `A2A 五维评分数量不足：${dimensions.length}`);
+    assert(
+      String(review.body?.review?.reportText || "").includes("教研评审报告"),
+      "A2A Artifact 缺少可读报告文本"
+    );
+    const runs = await requestJson(`${bffUrl}/api/ai/agent-runs?limit=10`);
+    const run = (runs.body?.runs || []).find(
+      (item) =>
+        item.task === "a2a.lesson_review" &&
+        new Date(item.createdAt).getTime() >= a2aStarted - 2000
+    );
+    assert(run, "未找到本次冒烟产生的 a2a.lesson_review 运行记录");
+    assert(run.trace?.length >= 3, `A2A 运行记录轨迹不足：${run.trace?.length}`);
+    return `${card.body.name} · ${review.body.task.id} · 综合得分 ${review.body.review.overallScore} · ${Date.now() - a2aStarted}ms · 运行记录 ${run.trace.length} 步`;
   });
 
   await step("知识库列表与检索", async () => {

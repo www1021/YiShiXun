@@ -54,7 +54,8 @@ const TASK_LABELS: Record<string, string> = {
   "classroom.turn": "课堂回合 · Python",
   "classroom.orchestrator": "课堂调度 · Node",
   "lesson.workflow.generate": "备课生成 · Python",
-  "lesson.workflow.refine": "备课优化 · Python"
+  "lesson.workflow.refine": "备课优化 · Python",
+  "a2a.lesson_review": "A2A 教研评审 · Python"
 };
 
 const TASK_FILTERS: Array<{ key: string; label: string; match: (task: string) => boolean }> = [
@@ -65,7 +66,8 @@ const TASK_FILTERS: Array<{ key: string; label: string; match: (task: string) =>
     label: "课堂调度",
     match: (task) => task === "classroom.orchestrator"
   },
-  { key: "lesson", label: "备课工作流", match: (task) => task.startsWith("lesson.workflow") }
+  { key: "lesson", label: "备课工作流", match: (task) => task.startsWith("lesson.workflow") },
+  { key: "a2a", label: "A2A 协作", match: (task) => task === "a2a.lesson_review" }
 ];
 
 const STOPPED_BY_LABELS: Record<string, string> = {
@@ -199,7 +201,7 @@ export function AgentRunsPage({ onBackToChat }: { onBackToChat: () => void }) {
           <span>Agent Runtime Diagnostics</span>
           <h1>运行诊断</h1>
           <p>
-            每次课堂回合、课堂调度与备课工作流都会留下一条运行记录：节点轨迹、检索与工具调用、参数校验、耗时与 token；同时可查看 Python Agent 接入的内置与第三方 MCP 服务器及工具，并直接试调用。
+            每次课堂回合、课堂调度、备课工作流与 A2A 教研评审都会留下一条运行记录：节点轨迹、检索与工具调用、参数校验、耗时与 token；同时可查看 Python Agent 接入的内置与第三方 MCP 服务器及工具，并直接试调用。
           </p>
         </div>
         <div className="memory-header-actions">

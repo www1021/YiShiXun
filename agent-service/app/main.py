@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from .a2a import create_a2a_agent
+from .a2a import router as a2a_router
 from .agents.router import router as classroom_router
 from .config import get_settings
 from .graphs.classroom_thread import create_classroom_runtime
@@ -81,6 +83,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         search=rag_search_tool.search,
         external_search=external_search,
     )
+    app.state.a2a = create_a2a_agent(settings, llm=app.state.lesson_llm)
     try:
         yield
     finally:
@@ -100,6 +103,7 @@ app.include_router(classroom_router)
 app.include_router(memory_router)
 app.include_router(lesson_router)
 app.include_router(mcp_router)
+app.include_router(a2a_router)
 app.include_router(tools_router)
 
 
@@ -136,5 +140,11 @@ async def health() -> dict[str, object]:
             ),
             "minVectorScore": settings.agent_memory_min_vector_score,
             "vectorWeight": settings.agent_memory_vector_weight,
+        },
+        "a2a": {
+            "enabled": settings.agent_a2a_enabled,
+            "endpoint": "/a2a",
+            "agentCard": "/.well-known/agent-card.json",
+            "skill": "lesson_review",
         },
     }

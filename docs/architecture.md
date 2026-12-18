@@ -39,7 +39,7 @@ flowchart LR
 
 ```
 app/
-├─ main.py              # FastAPI 装配：rag / memory / tools / classroom / lesson / mcp + /health
+├─ main.py              # FastAPI 装配：rag / memory / tools / classroom / lesson / mcp / a2a + /health
 ├─ config.py            # pydantic-settings；QDRANT_MODE、数据库路径、Langfuse 配置
 ├─ observability.py     # Langfuse traces / generations / prompt management（无 key 时 no-op）
 ├─ graphs/
@@ -49,6 +49,7 @@ app/
 ├─ memory/              # checkpoint.py（AsyncSqliteSaver）+ AsyncSqliteStore 长期记忆、确定性/LLM 抽取、记忆 API
 ├─ tools/               # Pydantic 工具注册表（rag_search / memory_search）+ /agent/tools
 ├─ mcp_client/          # Python MCP Client：多服务器（内置 Node /mcp + 第三方 stdio / Streamable HTTP），状态探测缓存与工具路由
+├─ a2a/                 # A2A 最小演示：Agent Card、JSON-RPC message/send / tasks/get、Task 生命周期与 Artifact（复用 critic）
 ├─ rag/                 # 清洗、结构感知父子切片、bge-m3、Qdrant（local/server）、FTS5、RRF/MMR/拒答
 ├─ agents/              # 课堂域模型、提示词、HTTP 路由
 ├─ workflows/           # 教案域模型、HTTP 路由（/draft、/draft/stream SSE）
@@ -154,7 +155,10 @@ flowchart LR
 | GET | `/agent/mcp/servers` | 列出 MCP 服务器（内置 Node + 第三方 Filesystem + `AGENT_MCP_SERVERS` 配置项），并发探测状态 / 工具数 / 延迟（30s 缓存，`fresh=true` 强制重探） |
 | GET | `/agent/mcp/tools?server=` | 列出指定服务器工具（`server=all` 合并全部，失败服务器不影响成功项；不传默认 node） |
 | POST | `/agent/mcp/call` | 调用工具 `{server?, name, arguments}`，不传 `server` 默认路由到 Node `/mcp` |
+| GET | `/.well-known/agent-card.json` | A2A Agent Card：`protocolVersion=0.3.0`、`url=/a2a`、`preferredTransport=JSONRPC`、技能 `lesson_review`、`capabilities.stateTransitionHistory=true` |
+| POST | `/a2a` | A2A JSON-RPC 2.0：`message/send`（`configuration.blocking` 默认 true；false 时先返回 `submitted` Task，后台执行可轮询）、`tasks/get`（`id`）、`tasks/cancel`（返回 `-32002` 不可取消）；错误码 `-32700 / -32600 / -32601 / -32602 / -32603 / -32001 / -32002` |
 
+- **A2A 教研评审 Agent**（`a2a/agent.py`）：复用备课工作流的 `review_lesson_draft`（与 critic 节点同一实现，LLM 不可用时回退规则评审），`message.parts` 支持 `data`（`{skill, lessonInput, draft}`）或 `text`（JSON 或 Markdown 教案）；Task 内存存储（TTL 1h、容量 200），状态流转 `submitted → working → completed | failed` 记录在 `metadata.stateTransitions`；完成后 Artifact「教研评审报告」含 `data`（五维评审）与 `text`（Markdown 报告）两个 part，`metadata.trace` 含 `a2a.receive → critic → a2a.artifact`。协议演示，不在课堂 / 教案主链路。
 - **外部 MCP 教研资料**（`mcp_client/knowledge.py`）：`McpKnowledgeSource` 通过 `registry.session(server)` 复用一条 MCP 连接，调用 `directory_tree` 列目录、`read_text_file` 读文本（默认只读 Filesystem，`AGENT_MCP_KNOWLEDGE_SERVER` 可指定其他支持这两个工具的 MCP）；按标题/空行拆段、用中文关键词重叠挑最相关片段，输出 `{documentName, headingPath, snippet, score, source:"mcp", server}`；文档列表缓存 30s，MCP 失败/超时返回空列表不阻塞主流程。
 
 ### Node BFF 新增/变化（`AGENT_RUNTIME=python` 时生效）
@@ -171,9 +175,11 @@ flowchart LR
 | `POST /api/lesson-plans/generate/stream`、`/refine/stream` | 消费 `/agent/lesson/draft/stream`；SSE `done` 事件带 `review`（`LessonReviewSummary`：初评/复评分、修订轮次、`stoppedBy`、issues、suggestions、rounds）；工作流命中的外部 MCP 资料（`meta.externalCitations`）映射为 `source:"external"`、`knowledgeBaseName:"外部教研资料（MCP）"` 的引用，追加进 `citation` 事件与 `done.citations` 并随训练记录保存 |
 | `GET /api/memory` | 代理 `/agent/memory/all` 与 `/agent/memory/stats`，返回 `{enabled, total, namespaces, items, vector}`（`vector: {enabled, model, embedded}`；非 python 运行时 `enabled:false`） |
 | `DELETE /api/memory/items/:key`、`DELETE /api/memory` | 代理删除单条（需传 `namespace`）/ 清空全部或指定命名空间，返回 `{removed}` |
-| `GET /api/ai/agent-runs` | 运行记录（`limit` / `task` 过滤）：课堂回合 `classroom.turn`（Python）、课堂调度 `classroom.orchestrator`（Node）、备课工作流 `lesson.workflow.generate\|refine`（Python），含逐节点轨迹、工具调用、耗时、token |
+| `GET /api/ai/agent-runs` | 运行记录（`limit` / `task` 过滤）：课堂回合 `classroom.turn`（Python）、课堂调度 `classroom.orchestrator`（Node）、备课工作流 `lesson.workflow.generate\|refine`（Python）、A2A 教研评审 `a2a.lesson_review`（Python），含逐节点轨迹、工具调用、耗时、token |
 | `GET /api/mcp/servers` | 代理 `/agent/mcp/servers`，返回 `{enabled, servers}`（非 python 运行时 `enabled:false`）；`fresh=1` 强制重探 |
 | `GET /api/mcp/tools`，`POST /api/mcp/call` | 代理 MCP 工具列表与调用（`server` 可选，默认 node）；前端「运行诊断 → MCP 工具」使用 |
+| `GET /api/a2a/agent-card` | 代理 Python `/.well-known/agent-card.json`，返回 `{enabled, card, latencyMs}`（非 python 运行时 `enabled:false`） |
+| `POST /api/a2a/lesson-review` | BFF 作为 A2A 客户端：先发现 Agent Card，再 JSON-RPC `message/send` 发教案，解析 Task / Artifact 返回 `{ok, agent, task, review, latencyMs}`；并把 `a2a.discover → critic → a2a.receive/artifact → a2a.message/send` 轨迹写入 `agent_runs`（`task=a2a.lesson_review`），运行诊断页可按「A2A 协作」筛选 |
 
 ## 6. 配置与本地运行
 
@@ -196,7 +202,7 @@ npm run dev
 # 默认 AGENT_RUNTIME=python（同时启动三端）；切回旧 TS 实现可设 AGENT_RUNTIME=node
 ```
 
-关键环境变量见 `.env.example`：`AGENT_RUNTIME`、`AGENT_SERVICE_URL`、`AGENT_CLASSROOM_TIMEOUT_MS`、`AGENT_LESSON_TIMEOUT_MS`、`OLLAMA_MODEL`、`OLLAMA_BASE_URL`、`AGENT_LESSON_LLM_TIMEOUT_S`、`QDRANT_MODE`（`server|local`）、`QDRANT_URL`、`QDRANT_COLLECTION`、`AGENT_EMBEDDING_MODEL/DIM`、`RAG_*`、`AGENT_MEMORY_VECTOR_ENABLED`、`AGENT_MEMORY_MIN_VECTOR_SCORE`、`AGENT_MEMORY_VECTOR_WEIGHT`、`NODE_KNOWLEDGE_DB_PATH`、`NODE_MCP_URL`、`AGENT_MCP_SERVERS`、`AGENT_MCP_FILESYSTEM_*`、`AGENT_MCP_KNOWLEDGE_*`、`LANGFUSE_*` 等。
+关键环境变量见 `.env.example`：`AGENT_RUNTIME`、`AGENT_SERVICE_URL`、`AGENT_CLASSROOM_TIMEOUT_MS`、`AGENT_LESSON_TIMEOUT_MS`、`OLLAMA_MODEL`、`OLLAMA_BASE_URL`、`AGENT_LESSON_LLM_TIMEOUT_S`、`QDRANT_MODE`（`server|local`）、`QDRANT_URL`、`QDRANT_COLLECTION`、`AGENT_EMBEDDING_MODEL/DIM`、`RAG_*`、`AGENT_MEMORY_VECTOR_ENABLED`、`AGENT_MEMORY_MIN_VECTOR_SCORE`、`AGENT_MEMORY_VECTOR_WEIGHT`、`NODE_KNOWLEDGE_DB_PATH`、`NODE_MCP_URL`、`AGENT_MCP_SERVERS`、`AGENT_MCP_FILESYSTEM_*`、`AGENT_MCP_KNOWLEDGE_*`、`AGENT_A2A_ENABLED`、`AGENT_A2A_PUBLIC_URL`、`AGENT_A2A_TASK_TTL_S`、`LANGFUSE_*` 等。
 
 无 Docker 时切到 Qdrant 本地模式：在 `.env` 设 `QDRANT_MODE=local` 后重新 `npm run rag:reindex` 即可。
 
@@ -207,7 +213,7 @@ Langfuse（可选）：配置 `LANGFUSE_PUBLIC_KEY/SECRET_KEY` 后自动上报 t
 ```bash
 npm run test:ai     # Node AI 单测（47 用例，含契约/回退/控制/教案适配/外部引用/运行轨迹映射）
 npm run test:knowledge
-npm run test:agent  # pytest（74 passed / 2 skipped；集成用例需 env 开关）
+npm run test:agent  # pytest（84 passed / 2 skipped；集成用例需 env 开关）
 npm run eval:validate
 ```
 
@@ -222,7 +228,8 @@ npm run eval:validate
 - **长期记忆向量召回**：`MemoryStore` 可选 `embedder`（复用 `bge-m3`，`AGENT_EMBEDDING_MODEL/DIM`）；向量归一化后以 float32 存入同库 `memory_embeddings` 表（不进入记忆 value，避免管理页 payload 膨胀），写入时生成、检索时对缺失向量按需补齐（单次最多 32 条）；检索一次 embed 调用同时编码 query 与缺失记忆；评分 `vectorWeight × 向量余弦 + (0.95 - vectorWeight) × 关键词重叠 + 0.05 × 新近度`，`cosine < minVectorScore` 且无关键词重叠则过滤；embedding 异常自动退回纯关键词评分并记录 warning。默认阈值 0.55 偏保守（bge-m3 对无关中文文本约 0.3–0.5），可按需调低。
 - **长期记忆消费可观测**：`GET /api/memory` 与记忆管理页（查看/单条删除/清空/向量索引状态）直接读同一份 `agent_runtime.db` Store；课堂回合响应带 `memoryRefs` 供前端做「本轮引用了 N 条长期记忆」轻提示；教案流式 `done.review` 让教研评审的分数、问题、修订轮次与引用文档对教师可见。记忆管理页目前只读+删除，不支持手动编辑。
 - **MCP 多服务器（第三方接入）**：`McpServerRegistry` 统一管理内置 Node（Streamable HTTP）与外部 MCP（stdio / HTTP），每次调用建立短连接（`session()` 供同一连接内连续调用，避免反复拉起子进程）；服务器状态探测并发执行并缓存 30s，单台失败只标记该服务器 `error`，不影响其他服务器；官方 Filesystem MCP 默认以 `--read-only` 只读挂载 `agent-service/data/mcp-files`（示例教研资料），`AGENT_MCP_SERVERS` 用 JSON 追加任意 MCP（如 fetch）。外部 MCP 教研资料已接入课堂/教案 retrieve 节点（`McpKnowledgeSource`，零 LLM 成本、按需读取、30s 缓存、失败不阻塞），目前自动接入面向支持 `directory_tree`/`read_text_file` 的 Filesystem 类 MCP，只读文本类文件，不写入 RAG 索引；其他 MCP 工具仍可在「运行诊断 → MCP 工具」与 `/api/mcp/*` 发现与试调用。
-- **运行诊断与冒烟**：Python 运行时的节点 trace（`retrieve / orchestrate / student_actor / observer / draft / critic / revise`）经 `pythonTraceToAgentSteps` 映射为统一轨迹并写入 `agent_runs`，前端「运行诊断」页按任务筛选展示；本地 Ollama 不返回 token 用量，此类记录 token 记 0、页面显示「—」。`npm run smoke` 在独立端口（18790 / 18787）起服务并跑通健康检查 → 记忆（含向量召回状态）→ MCP → 检索 → 建课 → 课堂回合 → 运行记录 → 教案流式生成（含外部 MCP 引用断言），不依赖已有 dev 进程。教案 draft/revise 单次输出较长，单独使用 90s 超时（`AGENT_LESSON_LLM_TIMEOUT_S`），避免本地 7B 贴近 30s 超时回退模板。
+- **A2A 协议演示（非产品主链路）**：`agent-service/app/a2a/` 把备课 critic 包装为「教研评审 Agent」，暴露 Agent Card 与 JSON-RPC `POST /a2a`（`message/send` / `tasks/get` / `tasks/cancel`），Task 状态 `submitted → working → completed | failed`，Artifact 含结构化评审（data）与 Markdown 报告（text）；`review_lesson_draft` 与教案工作流 critic 节点共用同一实现，模型不可用时回退规则评审并在 `metadata.source` 标注。BFF 的 `POST /api/a2a/lesson-review` 作为 A2A 客户端调用并写入运行诊断（`a2a.lesson_review`），`npm run a2a:demo` 直连演示协议。局限：Task 存内存（TTL 1h，重启清空），不支持 streaming / push notification / 取消任务，仅 1 个技能；用于讲清「MCP 管工具、A2A 管 agent 间协作」。
+- **运行诊断与冒烟**：Python 运行时的节点 trace（`retrieve / orchestrate / student_actor / observer / draft / critic / revise`）经 `pythonTraceToAgentSteps` 映射为统一轨迹并写入 `agent_runs`，前端「运行诊断」页按任务筛选展示；本地 Ollama 不返回 token 用量，此类记录 token 记 0、页面显示「—」。`npm run smoke` 在独立端口（18790 / 18787）起服务并跑通健康检查 → 记忆（含向量召回状态）→ MCP → A2A（Agent Card 发现 + 教研评审 + 运行记录）→ 检索 → 建课 → 课堂回合 → 运行记录 → 教案流式生成（含外部 MCP 引用断言），不依赖已有 dev 进程。教案 draft/revise 单次输出较长，单独使用 90s 超时（`AGENT_LESSON_LLM_TIMEOUT_S`），避免本地 7B 贴近 30s 超时回退模板。
 - **真实 A/B 已跑但样本小**（2026-12-17，本地 qwen2.5:7b，详见 `docs/experiments/` 与 `docs/experiments/data/`）：课堂 node vs python（3 主题 × 4 轮 × 2 重复 = 24 轮/运行时，独立 14B 评委盲评 python 14:10、p≈0.54 不显著；python 均轮 19.7s vs 32.6s、LLM 100% vs 61.9%；node 每会话 5 类学生/2.63 人/轮/27 事件更丰富）；备课单次 vs 反思闭环（3 课题 7B 自评时盲评单次 2:1；扩到 5 课题 × 2 重复 + 独立 14B 评委后闭环 7:3 胜、82.8→85.3，但耗时 3.1 倍、p≈0.34 不显著）；记忆开/关（10 轮 × 2 重复 = 20 样本，独立 14B 评委盲评 12:8、p≈0.50 不显著、延迟无显著差异）。均未达统计显著，只作方向性信号；下一步用非 Qwen 系列评委复核。
 - **Langfuse 未配置真实云端 key**：traces/prompt/datasets 代码链路已接入并通过无 key no-op 与 fake client 单测，但未在真实 Langfuse 项目上验证上报与 dataset experiment（与 Node 侧一致，属可选观测能力）。
 - **不做**：全量 Python 重写、前端重做、同时引入多个向量库、为凑关键词堆砌组件。

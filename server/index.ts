@@ -20,6 +20,12 @@ import { hasConfiguredChatProvider, listChatProviders } from "./ai/gateway.js";
 import { getLlmUsageSummary } from "./ai/usageStore.js";
 import { listAgentRuns, recordAgentRun } from "./ai/agentRunStore.js";
 import { pythonTraceToAgentSteps } from "./ai/pythonRunTrace.js";
+import type { AgentTraceStep } from "./ai/toolLoop.js";
+import {
+  extractLessonReview,
+  fetchAgentCard,
+  sendA2aLessonReview
+} from "./a2a/a2aClient.js";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { callAgentService, checkAgentServiceStatus, getAgentRuntimeMode } from "./agentClient.js";
@@ -712,6 +718,143 @@ app.post("/api/mcp/call", async (request, response) => {
     response.json(result);
   } catch (error) {
     response.status(502).json({ message: `MCP 工具调用失败：${describeAgentError(error)}` });
+  }
+});
+
+app.get("/api/a2a/agent-card", async (_request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.json({ enabled: false, card: null });
+    return;
+  }
+  try {
+    const { card, latencyMs } = await fetchAgentCard();
+    response.json({ enabled: true, card, latencyMs });
+  } catch (error) {
+    response.status(502).json({ message: `A2A Agent Card 获取失败：${describeAgentError(error)}` });
+  }
+});
+
+/**
+ * BFF 作为 A2A 客户端调用 Python 侧的「教研评审 Agent」：
+ * 先 GET /.well-known/agent-card.json 发现能力，再 POST /a2a JSON-RPC message/send 发教案，
+ * 解析返回的 Task / Artifact 并把这次 Agent 间协作写入 agent_runs（task=a2a.lesson_review）。
+ * 协议演示，不在课堂 / 教案主链路中。
+ */
+app.post("/api/a2a/lesson-review", async (request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.status(409).json({ message: "A2A 教研评审仅在 Python Agent Runtime 下启用。" });
+    return;
+  }
+  const body = (request.body || {}) as { draft?: unknown; lessonInput?: unknown };
+  if (!isRecord(body.draft)) {
+    response.status(400).json({ message: "缺少待评审的教案 draft。" });
+    return;
+  }
+  const lessonInput = isRecord(body.lessonInput) ? body.lessonInput : {};
+  const startedAt = Date.now();
+  const steps: AgentTraceStep[] = [];
+  try {
+    const discoverStarted = Date.now();
+    const { card } = await fetchAgentCard();
+    const skillIds = (card.skills || []).map((skill) => skill.id).join(", ") || "—";
+    steps.push({
+      index: steps.length,
+      type: "tool",
+      ok: true,
+      latencyMs: Date.now() - discoverStarted,
+      toolName: "a2a.discover",
+      resultPreview: `GET /.well-known/agent-card.json → ${card.name}（skills: ${skillIds}）`.slice(
+        0,
+        200
+      )
+    });
+
+    const { task, latencyMs } = await sendA2aLessonReview({
+      draft: body.draft,
+      lessonInput
+    });
+    const review = extractLessonReview(task);
+    const metadata = isRecord(task.metadata) ? task.metadata : {};
+    const provider = typeof review.provider === "string" ? review.provider : undefined;
+    const model = typeof review.model === "string" ? review.model : undefined;
+    const mapped = pythonTraceToAgentSteps(review.trace, { provider, model });
+    for (const step of mapped) {
+      const node = String(review.trace[step.index ?? 0]?.node || "");
+      const isProtocolStep = node.startsWith("a2a.");
+      steps.push({
+        ...step,
+        index: steps.length,
+        ...(isProtocolStep ? { type: "tool" as const, toolName: node } : {})
+      });
+    }
+    const state = task.status?.state || "unknown";
+    const taskOk = state === "completed";
+    steps.push({
+      index: steps.length,
+      type: "tool",
+      ok: taskOk,
+      latencyMs,
+      toolName: "a2a.message/send",
+      resultPreview:
+        `task ${task.id} · state=${state} · score=${review.overallScore ?? "—"} · source=${
+          review.source ?? "—"
+        } · artifact=${task.artifacts?.length ?? 0}`.slice(0, 200)
+    });
+    const latencyMsTotal = Date.now() - startedAt;
+    recordAgentRun({
+      task: "a2a.lesson_review",
+      provider,
+      model,
+      ok: taskOk,
+      stoppedBy: taskOk ? "completed" : "error",
+      steps,
+      toolCallCount: 2,
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      latencyMs: latencyMsTotal,
+      error: taskOk ? undefined : `A2A 任务状态 ${state}`
+    });
+    response.json({
+      ok: taskOk,
+      agent: {
+        name: card.name,
+        protocolVersion: card.protocolVersion,
+        skills: (card.skills || []).map((skill) => skill.id)
+      },
+      task: {
+        id: task.id,
+        contextId: task.contextId,
+        state,
+        stateTransitions: Array.isArray(metadata.stateTransitions)
+          ? metadata.stateTransitions
+          : []
+      },
+      review,
+      latencyMs: latencyMsTotal
+    });
+  } catch (error) {
+    const message = describeAgentError(error);
+    try {
+      recordAgentRun({
+        task: "a2a.lesson_review",
+        ok: false,
+        stoppedBy: "error",
+        steps,
+        toolCallCount: 0,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        latencyMs: Date.now() - startedAt,
+        error: message
+      });
+    } catch (recordError) {
+      console.warn(
+        "[agent-runs] 记录 A2A 运行失败:",
+        recordError instanceof Error ? recordError.message : recordError
+      );
+    }
+    response.status(502).json({ message: `A2A 教研评审失败：${message}` });
   }
 });
 

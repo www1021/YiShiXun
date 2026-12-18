@@ -71,6 +71,12 @@ class Settings(BaseSettings):
     agent_mcp_knowledge_cache_ttl_s: float = 30.0
     agent_mcp_knowledge_top_k: int = 3
 
+    # A2A（Agent-to-Agent）最小演示：把备课 critic 包装为「教研评审 Agent」
+    # （Agent Card + JSON-RPC message/send + Task 生命周期 + Artifact）。非产品主链路。
+    agent_a2a_enabled: bool = True
+    agent_a2a_public_url: str = ""
+    agent_a2a_task_ttl_s: float = 3600.0
+
     # Langfuse 可观测性（traces / generations / prompt management / datasets）
     # 未配置 key 时所有观测为 no-op，不影响本地开发与测试。
     langfuse_public_key: str = ""

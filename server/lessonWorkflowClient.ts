@@ -42,13 +42,28 @@ export type PythonLessonResponse = {
   draftSource?: string;
   critique?: PythonLessonCritique;
   critiques?: PythonLessonCritique[];
-  knowledge?: Array<{ documentName?: string }>;
+  knowledge?: Array<{
+    documentName?: string;
+    headingPath?: string;
+    snippet?: string;
+    score?: number;
+    source?: string;
+    server?: string;
+  }>;
   revisionCount?: number;
   stoppedBy?: string;
   trace?: LessonTraceStep[];
   provider?: string;
   model?: string;
   latencyMs?: number;
+};
+
+export type LessonExternalCitation = {
+  documentName: string;
+  headingPath?: string;
+  snippet: string;
+  score: number;
+  server: string;
 };
 
 export type LessonReviewRound = {
@@ -78,6 +93,8 @@ export type LessonWorkflowMeta = {
   trace: LessonTraceStep[];
   workflowLatencyMs?: number;
   review?: LessonReviewSummary;
+  /** 来自外部 MCP（如 Filesystem）教研资料的命中片段，供 BFF 合入引用与展示 */
+  externalCitations?: LessonExternalCitation[];
 };
 
 export type PythonLessonStepEvent = {
@@ -87,6 +104,7 @@ export type PythonLessonStepEvent = {
   issues?: number;
   suggestions?: number;
   hits?: number;
+  externalHits?: number;
   sections?: number;
   revisionCount?: number;
   changed?: boolean;
@@ -121,6 +139,39 @@ function normalizeReviewList(value: unknown): string[] {
     .map((item) => (typeof item === "string" ? item.trim() : ""))
     .filter(Boolean)
     .slice(0, 6);
+}
+
+function buildExternalCitations(response: PythonLessonResponse): LessonExternalCitation[] {
+  const items = Array.isArray(response.knowledge) ? response.knowledge : [];
+  const seen = new Set<string>();
+  const result: LessonExternalCitation[] = [];
+  for (const item of items) {
+    if (item?.source !== "mcp") {
+      continue;
+    }
+    const documentName = typeof item.documentName === "string" ? item.documentName.trim() : "";
+    const snippet = typeof item.snippet === "string" ? item.snippet.trim() : "";
+    if (!documentName || !snippet) {
+      continue;
+    }
+    const headingPath = typeof item.headingPath === "string" ? item.headingPath.trim() : "";
+    const dedupeKey = `${documentName}|${headingPath}`;
+    if (seen.has(dedupeKey)) {
+      continue;
+    }
+    seen.add(dedupeKey);
+    result.push({
+      documentName,
+      headingPath: headingPath || undefined,
+      snippet: snippet.slice(0, 200),
+      score: typeof item.score === "number" && Number.isFinite(item.score) ? item.score : 0.6,
+      server: typeof item.server === "string" && item.server ? item.server : "filesystem"
+    });
+    if (result.length >= 4) {
+      break;
+    }
+  }
+  return result;
 }
 
 function buildLessonReview(
@@ -237,7 +288,8 @@ export function mapPythonLessonResponse(
       overallScore,
       trace: Array.isArray(response.trace) ? response.trace : [],
       workflowLatencyMs: response.latencyMs,
-      review: buildLessonReview(response, { revisionCount, stoppedBy, finalScore: overallScore })
+      review: buildLessonReview(response, { revisionCount, stoppedBy, finalScore: overallScore }),
+      externalCitations: buildExternalCitations(response)
     }
   };
 }

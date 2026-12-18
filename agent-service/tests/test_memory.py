@@ -350,3 +350,113 @@ async def test_extract_memory_candidates_uses_llm_and_handles_failure():
     failing = MemoryFakeLlm(fail=True)
     assert await extract_memory_candidates(failing, text="课堂记录：学生分不清分数单位。") == []
     assert await extract_memory_candidates(llm, text="太短") == []
+
+
+class SynonymEmbedder:
+    """确定性“语义”嵌入：把同义短语映射到同一维度，用来验证无关键词重叠时的向量召回。"""
+
+    model = "fake-semantic"
+    dim = 4
+
+    def __init__(self):
+        self.fail = False
+        self.calls = 0
+
+    def vector_for(self, text: str) -> list[float]:
+        groups = [
+            ("平均分", "等分", "分成若干份", "分份"),
+            ("量子", "原子", "物理"),
+            ("提问", "追问", "点名"),
+        ]
+        values = [0.0] * self.dim
+        for index, words in enumerate(groups):
+            if any(word in text for word in words):
+                values[index] = 1.0
+        values[3] = 0.1
+        return values
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("embedding service down")
+        return [self.vector_for(text) for text in texts]
+
+    async def embed_query(self, text: str) -> list[float]:
+        if self.fail:
+            raise RuntimeError("embedding service down")
+        return self.vector_for(text)
+
+
+async def test_vector_recall_matches_semantically_without_keyword_overlap(tmp_path):
+    embedder = SynonymEmbedder()
+    store = await MemoryStore.create(
+        tmp_path / "memory.db", embedder=embedder, min_vector_score=0.55
+    )
+    try:
+        await store.remember(
+            ["student_type", "weak_student"],
+            text="学生把整体分成若干份时容易数错份数",
+            kind="performance",
+            confidence=0.8,
+        )
+        stats = await store.stats()
+        assert stats["vector"]["enabled"] is True
+        assert stats["vector"]["embedded"] == 1
+        assert stats["vector"]["model"] == "fake-semantic"
+
+        # 查询「等分」与记忆文本没有共同关键词，但向量相近 → 命中
+        hits = await store.search(("student_type", "weak_student"), query="等分", limit=5)
+        assert len(hits) == 1
+        assert hits[0]["match"] == "vector"
+        assert hits[0]["vectorScore"] >= 0.55
+        assert hits[0]["score"] > 0
+
+        # 语义也不相关 → 不返回
+        unrelated = await store.search(
+            ("student_type", "weak_student"), query="量子力学", limit=5
+        )
+        assert unrelated == []
+
+        await store.delete(("student_type", "weak_student"), hits[0]["key"])
+        assert (await store.stats())["vector"]["embedded"] == 0
+
+        await store.remember(
+            ["student_type", "weak_student"],
+            text="学生把整体分成若干份时容易数错份数",
+            confidence=0.8,
+        )
+        assert (await store.stats())["vector"]["embedded"] == 1
+        assert await store.clear_namespace(("student_type",), exact=False) == 1
+        assert (await store.stats())["vector"]["embedded"] == 0
+    finally:
+        await store.close()
+
+
+async def test_vector_failure_falls_back_to_keyword_and_backfills_lazily(tmp_path):
+    embedder = SynonymEmbedder()
+    store = await MemoryStore.create(tmp_path / "memory.db", embedder=embedder)
+    try:
+        await store.remember(
+            ["teacher", "t1"], text="教师偏好：提问后先等待几秒再点名", confidence=0.8
+        )
+        assert (await store.stats())["vector"]["embedded"] == 1
+
+        embedder.fail = True
+        hits = await store.search(("teacher", "t1"), query="提问 点名", limit=5)
+        assert len(hits) == 1
+        assert hits[0]["match"] == "keyword"
+        # 向量化失败不影响写入
+        written = await store.remember(
+            ["teacher", "t1"], text="教师偏好：多给学生表达机会", confidence=0.8
+        )
+        assert written["stored"] is True
+        assert (await store.stats())["vector"]["embedded"] == 1
+
+        # 恢复后，缺失向量在检索时自动补齐
+        embedder.fail = False
+        hits = await store.search(("teacher", "t1"), query="表达 机会", limit=5)
+        assert len(hits) == 1
+        assert hits[0]["match"] == "vector"
+        assert (await store.stats())["vector"]["embedded"] == 2
+    finally:
+        await store.close()

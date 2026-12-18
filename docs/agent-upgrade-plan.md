@@ -17,7 +17,7 @@
 | LangGraph / AutoGen、多轮对话、任务规划、记忆管理 | 图编排、checkpoint、HITL、记忆 | ⚠️ 单轮手写编排（orchestrator 选人 + 学生/观察员角色）+ 会话内 timeline；无图状态机、无 checkpoint、无跨会话长期记忆 | 缺框架级编排与记忆 | LangGraph `StateGraph` + `Send` 并行 + `interrupt/resume` + `SqliteSaver` + 长期记忆 Store |
 | 任务工作流编排 / POC 验证 | 条件分支、回环、SSE 进度 | ⚠️ 教案/反思是串行生成，无「生成→评审→修订」闭环 | 中等 | 备课子图：retrieve → outline → draft → critic →（低于阈值且轮次<2）revise 回环，SSE 推进度 |
 | 测试用例、效果评测、问题复盘、持续迭代 | 评测集、回归、复盘记录 | ✅ promptfoo 两套配置（评委 3 例 + 调度 2 例）+ 本地 mock 跑通 | 缺 RAG/工具/多智能体评测；缺复盘文档 | 四套评测配置 + 黄金集 + `docs/experiments/*.md` 复盘记录 |
-| MCP 协议、多智能体协作、可复用组件 | MCP、A2A | ✅ Node 侧 MCP Server（`/mcp`，7 工具）；Python MCP Client 支持多服务器（内置 Node + 第三方官方 Filesystem MCP，stdio / HTTP 可配） | 缺显式协作协议；未组件化 | 可选 A2A demo；抽 `agent-kit` 包 |
+| MCP 协议、多智能体协作、可复用组件 | MCP、A2A | ✅ Node 侧 MCP Server（`/mcp`，7 工具）；Python MCP Client 支持多服务器（内置 Node + 第三方官方 Filesystem MCP，stdio / HTTP 可配）；外部 MCP 教研资料已接入课堂/教案 retrieve 节点并进入教案引用 | 缺显式协作协议；未组件化 | 可选 A2A demo；抽 `agent-kit` 包 |
 | 熟练 Python、异步编程 | FastAPI、asyncio、uv、pytest | ❌ 全项目 TS，无 Python 代码 | **硬门槛** | 新增 `agent-service/`：FastAPI + asyncio 并发检索/并行学生 + uv + pytest + ruff |
 | 接口文档、开发说明 | OpenAPI、架构图 | ⚠️ README 较全，无 OpenAPI/时序图 | 小 | FastAPI 自动 OpenAPI `/docs`、mermaid 架构图、`docs/interview-notes.md` |
 | 加分：前后端/业务落地/开源/竞赛 | 全栈、真实业务 | ✅ React+Express 全栈、真实教师培训场景、已有公开仓库 | 开源规范/CI 不足 | LICENSE + GitHub Actions（`test:ai` + `pytest` + `eval:validate`）+ README 指标化 |
@@ -120,7 +120,7 @@ YiShiXun/
 - **短期记忆**：token 预算超阈值时增量摘要（summary + 最近 N 轮原文 + 关键事件），避免上下文线性膨胀。
 - **长期记忆**：LangGraph Store（Sqlite）按 `("teacher", id)` / `("student", sessionId/type)` 命名空间存教师画像（偏好、薄弱点、常犯问题）与学生历史表现；写入走「记忆抽取节点」→ 候选经置信度/去重过滤再入库；读取 top-k 注入 prompt；前端加只读/删除入口（隐私）。
 - **备课工作流（`lesson_workflow` 子图）**：`retrieve(课标/教材 RAG) → outline → draft → critic(六维评委) → 条件边：分数低于阈值且轮次<2 → revise → critic`；SSE 推进度；最终结果回写现有教案导出；promptfoo 对比「单次生成 vs 反思闭环」分数（诚实报告是否真有提升）。
-- **MCP Client**：Python 官方 `mcp` SDK 连接 Node `/mcp`，让 Agent 的工具调用走标准协议（展示解耦：工具在独立 MCP Server，Agent 换语言/框架也能用）；已默认接入第三方官方 Filesystem MCP（stdio，只读挂载示例教研资料目录），`AGENT_MCP_SERVERS` 可追加任意 stdio / HTTP MCP 服务器。
+- **MCP Client**：Python 官方 `mcp` SDK 连接 Node `/mcp`，让 Agent 的工具调用走标准协议（展示解耦：工具在独立 MCP Server，Agent 换语言/框架也能用）；已默认接入第三方官方 Filesystem MCP（stdio，只读挂载示例教研资料目录），`AGENT_MCP_SERVERS` 可追加任意 stdio / HTTP MCP 服务器；`McpKnowledgeSource` 让课堂/教案 retrieve 节点按需读取 Filesystem 中的本地教研资料（零 LLM 成本、失败不阻塞），教案结果以「外部教研资料（MCP）」引用展示。
 - （可选，时间够再做）**A2A 最小 demo**：暴露 Agent Card，两个 agent 互调一轮，讲清「MCP 管工具、A2A 管 agent 间协作」。
 
 ### M4 评测、可观测、文档与组件化（2–3 天）— 对应 JD 职责 4、5 与加分项
@@ -150,7 +150,7 @@ YiShiXun/
 - 重构 RAG 链路：数据清洗 → 结构感知父子切片 → bge-m3 向量 + BM25 混合检索（RRF / 拒答 / MMR）→ 引用；自建 **24 条中文黄金集**，Recall@5 从 94.4% → **100%**，MRR@5 0.817 → **0.907**，nDCG@5 0.849 → **0.931**，无答案拒答准确率 16.7% → **100%**（0 误拒）。
 - 建立真实模型评测与复盘体系：**promptfoo** 四套配置 + 可复现 A/B 脚本（本地 Ollama，零 API 成本，独立 14B 评委）；课堂 node vs python（3 主题 × 4 轮 × 2 重复 = 24 轮/运行时）：python 盲评 14:10（p≈0.54 不显著）、均轮 19.7s vs 32.6s、LLM 100% vs 61.9%，node 覆盖面/事件更丰富，并在过程中定位修复“python 调度只选 1 人”的真实缺陷；备课反思闭环（5 课题 × 2 重复）：盲评 7:3 胜（82.8→85.3）但耗时 3.1 倍、p≈0.34 不显著，据此校准评审提示词并保留保守默认阈值；记忆开/关（10 轮 × 2 重复 = 20 样本）：盲评 12:8（p≈0.50 不显著）、延迟无显著差异。全部如实标注为方向性信号，不宣称未验证的收益。
 - Prompt 工程与版本迭代：调度提示词 v0→v1 使每轮平均回应 1.29→2.0 人、会话学生类型覆盖 3.5→4.83、`off_topic` 占比 41.9%→16.7%；评审提示词 v1→v2 使打分从全 85 变为 80–82 并 3/3 给出具体问题（`docs/experiments/05-prompt-versions.md`）。
-- 工程与解耦：TS + Python 双栈、uv / pytest / ruff、OpenAPI、GitHub Actions CI；MCP Server + Client 解耦工具（Python 官 SDK 联调列出 Node 7 个工具并调用）；长期记忆 AsyncSqliteStore（置信度过滤/去重/容量淘汰/可查可删）+ 每 4 轮增量摘要。
+- 工程与解耦：TS + Python 双栈、uv / pytest / ruff、OpenAPI、GitHub Actions CI；MCP Server + Client 解耦工具（Python 官 SDK 联调列出 Node 7 个工具并调用）；长期记忆 AsyncSqliteStore（置信度过滤/去重/容量淘汰/可查可删）+ bge-m3 向量与关键词混合召回 + 每 4 轮增量摘要。
 
 ---
 

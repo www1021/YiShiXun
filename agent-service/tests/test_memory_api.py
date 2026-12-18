@@ -73,6 +73,7 @@ async def test_memory_router_end_to_end(tmp_path):
         stats = await client.get("/agent/memory/stats")
         assert stats.status_code == 200
         assert stats.json()["total"] == 2
+        assert stats.json()["vector"]["enabled"] is False
 
         all_items = await client.get("/agent/memory/all")
         assert all_items.status_code == 200

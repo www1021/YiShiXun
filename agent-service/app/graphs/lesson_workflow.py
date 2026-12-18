@@ -21,6 +21,7 @@ from ..llm.ollama_chat import ChatJsonClient, LlmError
 from ..observability import resolve_prompt
 
 RagSearchFn = Callable[[str, list[str], int], Awaitable[list[dict[str, Any]]]]
+ExternalSearchFn = Callable[[str, int], Awaitable[list[dict[str, Any]]]]
 REQUIRED_HEADINGS = ("教学目标", "教学重难点", "学情分析", "教学过程", "评价设计", "作业设计")
 CRITIC_DIMENSIONS = ("目标对齐", "学情适配", "活动设计", "评价闭环", "可操作性")
 
@@ -229,11 +230,15 @@ def sanitize_critique(raw: Any, draft: dict[str, Any], lesson_input: dict[str, A
 def _format_knowledge(knowledge: list[dict[str, Any]]) -> str:
     if not knowledge:
         return "（未检索到知识库参考，请基于通用教学法撰写，不要编造课标条文。）"
-    return "\n".join(
-        f"- [{item.get('documentName') or '资料'}] {str(item.get('headingPath') or '')} "
-        f"{str(item.get('snippet') or '')[:160]}"
-        for item in knowledge
-    )
+    lines: list[str] = []
+    for item in knowledge:
+        source_tag = "（外部 MCP 教研资料）" if item.get("source") == "mcp" else ""
+        lines.append(
+            f"- [{item.get('documentName') or '资料'}{source_tag}] "
+            f"{str(item.get('headingPath') or '')} "
+            f"{str(item.get('snippet') or '')[:160]}"
+        )
+    return "\n".join(lines)
 
 
 def build_lesson_draft_prompt(
@@ -264,7 +269,12 @@ def _to_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)[:3000]
 
 
-def build_lesson_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None):
+def build_lesson_graph(
+    *,
+    llm: ChatJsonClient,
+    search: RagSearchFn | None = None,
+    external_search: ExternalSearchFn | None = None,
+):
     async def retrieve(state: LessonState) -> dict[str, Any]:
         started = time.perf_counter()
         lesson_input = state.get("input") or {}
@@ -280,6 +290,7 @@ def build_lesson_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None
             if part
         )[:160]
         hits: list[dict[str, Any]] = []
+        external_hits: list[dict[str, Any]] = []
         warnings: list[str] = []
         if search is not None and base_ids and query:
             try:
@@ -295,15 +306,34 @@ def build_lesson_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None
                 ]
             except Exception as exc:  # noqa: BLE001 - retrieval is best effort
                 warnings.append(f"retrieval failed: {exc}")
+        # 外部 MCP 教研资料：不依赖是否选择知识库，按课题/教材依据按需读取（失败不阻塞）。
+        if external_search is not None and query:
+            try:
+                found_external = await external_search(query, 3)
+                external_hits = [
+                    {
+                        "documentName": str(item.get("documentName") or ""),
+                        "headingPath": str(item.get("headingPath") or ""),
+                        "snippet": str(item.get("snippet") or "")[:200],
+                        "score": item.get("score"),
+                        "source": "mcp",
+                        "server": item.get("server") or "filesystem",
+                    }
+                    for item in found_external[:3]
+                ]
+            except Exception as exc:  # noqa: BLE001 - external MCP is best effort
+                warnings.append(f"external failed: {exc}")
+        knowledge = [*hits, *external_hits]
         latency = round((time.perf_counter() - started) * 1000, 1)
         return {
-            "knowledge": hits,
+            "knowledge": knowledge,
             "trace": [
                 {
                     "node": "retrieve",
                     "ok": not warnings,
                     "latencyMs": latency,
-                    "detail": f"hits={len(hits)}" + (f" warnings={'; '.join(warnings)}" if warnings else ""),
+                    "detail": f"hits={len(knowledge)} external={len(external_hits)}"
+                    + (f" warnings={'; '.join(warnings)}" if warnings else ""),
                 }
             ],
         }

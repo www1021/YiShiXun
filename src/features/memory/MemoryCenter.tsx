@@ -25,6 +25,11 @@ type MemoryOverview = {
   total: number;
   namespaces: Record<string, number>;
   items: MemoryItem[];
+  vector?: {
+    enabled: boolean;
+    model?: string | null;
+    embedded?: number;
+  };
 };
 
 function namespaceQuery(namespace: string[]): string {
@@ -220,6 +225,20 @@ export function MemoryCenter({ onBackToChat }: { onBackToChat: () => void }) {
               )}
             </div>
           </div>
+
+          {overview?.vector ? (
+            <p className="memory-vector-note">
+              {overview.vector.enabled
+                ? `向量召回已启用（${overview.vector.model || "bge-m3"}）：${overview.vector.embedded ?? 0}/${
+                    overview.total
+                  } 条已建索引${
+                    (overview.vector.embedded ?? 0) < overview.total
+                      ? "，未建索引的记忆会在下次召回时自动补齐"
+                      : ""
+                  }；召回按语义相似度与关键词混合排序。`
+                : "向量召回未启用：当前按关键词重叠召回记忆。"}
+            </p>
+          ) : null}
 
           <div className="memory-groups">
             {groups.map((group) => (

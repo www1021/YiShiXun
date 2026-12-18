@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:7b"
     agent_classroom_llm_timeout_s: float = 30.0
+    # 教案 draft/revise 输出更长（max_tokens 1400），本地 7B 容易贴近 30s 超时，单独放宽
+    agent_lesson_llm_timeout_s: float = 90.0
     agent_embedding_model: str = "bge-m3"
     agent_embedding_dim: int = 1024
     agent_embedding_batch_size: int = 16
@@ -47,6 +49,11 @@ class Settings(BaseSettings):
     agent_memory_top_k: int = 5
     agent_memory_max_per_namespace: int = 200
     agent_summary_turn_interval: int = 4
+    # 长期记忆向量召回：bge-m3（复用 agent_embedding_model）+ 关键词混合评分；
+    # embedding 不可用时自动退回纯关键词，不影响课堂。
+    agent_memory_vector_enabled: bool = True
+    agent_memory_min_vector_score: float = 0.55
+    agent_memory_vector_weight: float = 0.65
 
     node_mcp_url: str = "http://127.0.0.1:8787/mcp"
     agent_mcp_timeout_s: float = 15.0
@@ -57,6 +64,12 @@ class Settings(BaseSettings):
     agent_mcp_filesystem_dir: Path = Path("data/mcp-files")
     agent_mcp_filesystem_read_only: bool = True
     agent_mcp_node_command: str = "node"
+    # 外部 MCP 资料接入课堂/教案 retrieve 节点（只读、按需读取、零 LLM 成本）
+    agent_mcp_knowledge_enabled: bool = True
+    agent_mcp_knowledge_server: str = "filesystem"
+    agent_mcp_knowledge_max_files: int = 12
+    agent_mcp_knowledge_cache_ttl_s: float = 30.0
+    agent_mcp_knowledge_top_k: int = 3
 
     # Langfuse 可观测性（traces / generations / prompt management / datasets）
     # 未配置 key 时所有观测为 no-op，不影响本地开发与测试。

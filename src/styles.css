@@ -12586,3 +12586,16 @@ button {
 .runs-view-tabs {
   margin-bottom: 2px;
 }
+
+/* ===== 长期记忆向量召回说明（第 7 步） ===== */
+.memory-vector-note {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid rgba(76, 107, 97, 0.22);
+  border-radius: 14px;
+  background: rgba(240, 248, 243, 0.6);
+  color: #3d5148;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+}

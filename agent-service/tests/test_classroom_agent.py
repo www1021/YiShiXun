@@ -152,7 +152,9 @@ class FakeChatClient:
                 self.active_students -= 1
 
 
-async def make_runtime(tmp_path, llm, search=None, memory=None, **setting_overrides):
+async def make_runtime(
+    tmp_path, llm, search=None, memory=None, external_search=None, **setting_overrides
+):
     settings = Settings(
         agent_data_dir=tmp_path, agent_embedding_dim=16, **setting_overrides
     )
@@ -164,6 +166,7 @@ async def make_runtime(tmp_path, llm, search=None, memory=None, **setting_overri
         checkpointer=AsyncSqliteSaver(connection),
         connection=connection,
         memory=memory,
+        external_search=external_search,
     )
 
 
@@ -453,3 +456,36 @@ async def test_turn_reports_memories_used_for_responding_students(tmp_path):
     finally:
         await runtime.close()
         await memory.close()
+
+
+async def test_turn_retrieve_merges_external_mcp_knowledge(tmp_path):
+    calls = []
+
+    async def fake_external_search(query, top_k):
+        calls.append((query, top_k))
+        return [
+            {
+                "documentName": "示例教研资料-核心素养与教学建议.md",
+                "headingPath": "分数的意义",
+                "snippet": "用 4 个苹果平均分给 2 人，引出单位 1。",
+                "score": 0.9,
+                "source": "mcp",
+                "server": "filesystem",
+            }
+        ]
+
+    llm = FakeChatClient()
+    runtime = await make_runtime(tmp_path, llm, external_search=fake_external_search)
+    try:
+        result = await runtime.run_turn(make_turn())
+        assert calls and calls[0][1] == 2
+        retrieve_trace = next(step for step in result["trace"] if step["node"] == "retrieve")
+        assert "external=1" in retrieve_trace["detail"]
+        assert retrieve_trace["ok"] is True
+        orchestrator_prompt = next(
+            call["prompt"] for call in llm.calls if "调度智能体" in call["system"]
+        )
+        assert "示例教研资料-核心素养与教学建议.md" in orchestrator_prompt
+        assert "单位 1" in orchestrator_prompt
+    finally:
+        await runtime.close()

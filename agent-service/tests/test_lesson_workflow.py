@@ -299,3 +299,59 @@ async def test_refine_api_requires_current_draft_and_streams_rich_steps():
     assert finalize["stoppedBy"] == "quality_met"
     assert finalize["score"] == 92.0
     assert finalize["revisionCount"] == 1
+
+
+async def fake_external_search(query, top_k):
+    return [
+        {
+            "documentName": "示例教研资料-核心素养与教学建议.md",
+            "headingPath": "分数的意义",
+            "snippet": "用 4 个苹果平均分给 2 人，引出单位 1。",
+            "score": 0.9,
+            "source": "mcp",
+            "server": "filesystem",
+        }
+    ]
+
+
+async def test_lesson_retrieve_merges_external_mcp_knowledge_without_knowledge_base():
+    llm = LessonFakeLlm(scores=[90])
+    graph = build_lesson_graph(llm=llm, search=None, external_search=fake_external_search)
+    input_without_kb = {**LESSON_INPUT, "knowledgeBaseIds": []}
+    result = await graph.ainvoke(build_initial_state(input_without_kb, max_revisions=1))
+
+    assert len(result["knowledge"]) == 1
+    assert result["knowledge"][0]["source"] == "mcp"
+    assert result["knowledge"][0]["documentName"] == "示例教研资料-核心素养与教学建议.md"
+    assert "external=1" in result["trace"][0]["detail"]
+    draft_prompt = next(call["prompt"] for call in llm.calls if "资深教研员" in call["system"])
+    assert "外部 MCP 教研资料" in draft_prompt
+    assert "单位 1" in draft_prompt
+
+
+async def test_lesson_stream_reports_external_hits_and_exposes_knowledge():
+    llm = LessonFakeLlm(scores=[90])
+    app = FastAPI()
+    app.state.lesson_workflow = build_lesson_graph(
+        llm=llm, search=fake_search, external_search=fake_external_search
+    )
+    app.state.lesson_llm = llm
+    app.include_router(router)
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        async with client.stream(
+            "POST",
+            "/agent/lesson/draft/stream",
+            json={"input": LESSON_INPUT, "maxRevisions": 1, "qualityThreshold": 80},
+        ) as stream_response:
+            raw = "".join([chunk async for chunk in stream_response.aiter_text()])
+
+    events = _parse_sse(raw)
+    retrieve_step = next(
+        payload for event, payload in events if event == "step" and payload["node"] == "retrieve"
+    )
+    assert retrieve_step["hits"] == 2
+    assert retrieve_step["externalHits"] == 1
+    done = next(payload for event, payload in events if event == "done")
+    assert any(item.get("source") == "mcp" for item in done["knowledge"])

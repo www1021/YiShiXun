@@ -24,6 +24,7 @@ from ..agents.prompts import (
 )
 
 RagSearchFn = Callable[[str, list[str], int], Awaitable[list[dict[str, Any]]]]
+ExternalSearchFn = Callable[[str, int], Awaitable[list[dict[str, Any]]]]
 
 
 class TurnState(TypedDict, total=False):
@@ -272,7 +273,12 @@ def _rule_observer_tips(reactions: list[dict[str, Any]]) -> list[str]:
     return tips[:2]
 
 
-def build_turn_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None):
+def build_turn_graph(
+    *,
+    llm: ChatJsonClient,
+    search: RagSearchFn | None = None,
+    external_search: ExternalSearchFn | None = None,
+):
     async def retrieve(state: TurnState) -> dict[str, Any]:
         started = time.perf_counter()
         summary = state.get("stateSummary") or {}
@@ -285,6 +291,7 @@ def build_turn_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None):
         ]
         query = " ".join(part for part in parts if part)[:200]
         hits: list[dict[str, Any]] = []
+        external_hits: list[dict[str, Any]] = []
         warnings: list[str] = []
         if search is not None and base_ids and query:
             try:
@@ -300,10 +307,31 @@ def build_turn_graph(*, llm: ChatJsonClient, search: RagSearchFn | None = None):
                 ]
             except Exception as exc:  # noqa: BLE001 - retrieval is best effort
                 warnings.append(f"retrieval failed: {exc}")
+        # 外部 MCP 教研资料：不依赖是否选择知识库，按本轮教学内容按需读取（失败不阻塞）。
+        if external_search is not None and query:
+            try:
+                found_external = await external_search(query, 2)
+                external_hits = [
+                    {
+                        "documentName": str(item.get("documentName") or ""),
+                        "headingPath": str(item.get("headingPath") or ""),
+                        "snippet": str(item.get("snippet") or "")[:200],
+                        "score": item.get("score"),
+                        "source": "mcp",
+                        "server": item.get("server") or "filesystem",
+                    }
+                    for item in found_external[:2]
+                ]
+            except Exception as exc:  # noqa: BLE001 - external MCP is best effort
+                warnings.append(f"external failed: {exc}")
+        knowledge = [*hits, *external_hits]
         latency = round((time.perf_counter() - started) * 1000, 1)
-        detail = f"hits={len(hits)}" + (f" warnings={'; '.join(warnings)}" if warnings else "")
+        detail = (
+            f"hits={len(knowledge)} external={len(external_hits)}"
+            + (f" warnings={'; '.join(warnings)}" if warnings else "")
+        )
         return {
-            "knowledge": hits,
+            "knowledge": knowledge,
             "trace": [
                 {"node": "retrieve", "ok": not warnings, "latencyMs": latency, "detail": detail}
             ],

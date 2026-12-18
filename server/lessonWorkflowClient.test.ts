@@ -289,3 +289,40 @@ test("streamPythonLessonWorkflow surfaces error events", async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("external mcp knowledge maps to deduped external citations", () => {
+  const { meta } = mapPythonLessonResponse(
+    pythonResponse({
+      knowledge: [
+        { documentName: "课标.md", snippet: "课标片段", source: "rag" },
+        {
+          documentName: "示例教研资料.md",
+          headingPath: "分数的意义",
+          snippet: "用苹果平均分引出单位 1",
+          score: 0.9,
+          source: "mcp",
+          server: "filesystem"
+        },
+        {
+          documentName: "示例教研资料.md",
+          headingPath: "分数的意义",
+          snippet: "重复片段",
+          score: 0.8,
+          source: "mcp",
+          server: "filesystem"
+        }
+      ]
+    }),
+    INPUT
+  );
+  assert.ok(meta.externalCitations);
+  assert.equal(meta.externalCitations.length, 1);
+  assert.equal(meta.externalCitations[0].documentName, "示例教研资料.md");
+  assert.equal(meta.externalCitations[0].headingPath, "分数的意义");
+  assert.equal(meta.externalCitations[0].snippet, "用苹果平均分引出单位 1");
+  assert.equal(meta.externalCitations[0].score, 0.9);
+  assert.equal(meta.externalCitations[0].server, "filesystem");
+
+  const plain = mapPythonLessonResponse(pythonResponse(), INPUT);
+  assert.deepEqual(plain.meta.externalCitations, []);
+});

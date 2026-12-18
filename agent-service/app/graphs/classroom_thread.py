@@ -20,7 +20,7 @@ from ..memory.checkpoint import open_checkpointer
 from ..memory.extract import memory_candidates_from_reactions
 from ..memory.store import MemoryStore, MemoryStoreError
 from ..rag.models import RagSearchRequest
-from .classroom_turn import RagSearchFn, build_turn_graph
+from .classroom_turn import ExternalSearchFn, RagSearchFn, build_turn_graph
 from ..agents.models import ClassroomControlRequest, ClassroomSessionRequest, ClassroomTurnRequest
 from ..agents.prompts import SUMMARY_SYSTEM, build_summary_prompt
 
@@ -322,13 +322,14 @@ class ClassroomAgentRuntime:
         checkpointer: AsyncSqliteSaver,
         connection: aiosqlite.Connection | None = None,
         memory: MemoryStore | None = None,
+        external_search: ExternalSearchFn | None = None,
     ) -> None:
         self.settings = settings
         self.llm = llm
         self.search = search
         self.memory = memory
         self._connection = connection
-        self._turn_graph = build_turn_graph(llm=llm, search=search)
+        self._turn_graph = build_turn_graph(llm=llm, search=search, external_search=external_search)
         self._graph = build_thread_graph(
             self._turn_graph,
             checkpointer,
@@ -528,6 +529,7 @@ async def create_classroom_runtime(
     rag_service=None,
     memory: MemoryStore | None = None,
     search: RagSearchFn | None = None,
+    external_search: ExternalSearchFn | None = None,
 ) -> ClassroomAgentRuntime:
     llm = OllamaChatClient(
         base_url=settings.ollama_root,
@@ -561,4 +563,5 @@ async def create_classroom_runtime(
         checkpointer=checkpointer,
         connection=connection,
         memory=memory,
+        external_search=external_search,
     )

@@ -61,7 +61,11 @@ def _step_payload(node: str, update: dict[str, Any], merged: dict[str, Any]) -> 
         if last.get("detail"):
             payload["detail"] = str(last.get("detail"))[:200]
     if node == "retrieve":
-        payload["hits"] = len(merged.get("knowledge") or [])
+        knowledge = merged.get("knowledge") or []
+        payload["hits"] = len(knowledge)
+        payload["externalHits"] = sum(
+            1 for item in knowledge if isinstance(item, dict) and item.get("source") == "mcp"
+        )
     elif node == "draft":
         payload["sections"] = len((update.get("draft") or {}).get("sections") or [])
     elif node == "critic":

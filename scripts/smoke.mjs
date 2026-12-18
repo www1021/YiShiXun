@@ -293,7 +293,8 @@ async function main() {
     assert(status === 200, `记忆接口 HTTP ${status}`);
     assert(body.enabled === true, "长期记忆未启用");
     assert(Array.isArray(body.items), "items 不是数组");
-    return `${body.total} 条 · ${Object.keys(body.namespaces || {}).length} 个分组`;
+    assert(body.vector?.enabled === true, "长期记忆向量召回未启用");
+    return `${body.total} 条 · ${Object.keys(body.namespaces || {}).length} 个分组 · 向量召回 ${body.vector.model}（${body.vector.embedded} 条已建索引）`;
   });
 
   await step("MCP：内置 Node + 第三方 Filesystem 服务器", async () => {
@@ -429,7 +430,14 @@ async function main() {
       assert(sections.length >= 3, `教案章节不足：${sections.length}`);
       const review = state.done.review;
       assert(review && typeof review.revisionCount === "number", "done 事件缺少 review 评审摘要");
-      return `${Date.now() - lessonStarted}ms · ${sections.length} 章节 · 初评 ${review.initialScore ?? "—"} → 复评 ${review.finalScore ?? "—"} · 修订 ${review.revisionCount} 轮 · ${review.stoppedBy}`;
+      const externalCitations = (state.done.citations || []).filter(
+        (item) => item?.source === "external"
+      );
+      assert(
+        externalCitations.length > 0,
+        "教案引用中没有来自外部 MCP（Filesystem）的教研资料"
+      );
+      return `${Date.now() - lessonStarted}ms · ${sections.length} 章节 · 初评 ${review.initialScore ?? "—"} → 复评 ${review.finalScore ?? "—"} · 修订 ${review.revisionCount} 轮 · ${review.stoppedBy} · 外部 MCP 引用 ${externalCitations.length} 条`;
     });
 
     await step("备课运行记录写入 /api/ai/agent-runs", async () => {

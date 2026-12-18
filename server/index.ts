@@ -531,7 +531,12 @@ app.get("/api/memory", async (_request, response) => {
     return;
   }
   try {
-    const items = await fetchAgentMemoryItems(200);
+    const [items, stats] = await Promise.all([
+      fetchAgentMemoryItems(200),
+      callAgentService<{
+        vector?: { enabled?: boolean; model?: string | null; embedded?: number };
+      }>("/agent/memory/stats", { timeoutMs: 8000 }).catch(() => undefined)
+    ]);
     const namespaces: Record<string, number> = {};
     for (const item of items) {
       const label = (item.namespace || []).join("/");
@@ -540,7 +545,17 @@ app.get("/api/memory", async (_request, response) => {
       }
       namespaces[label] = (namespaces[label] || 0) + 1;
     }
-    response.json({ enabled: true, total: items.length, namespaces, items });
+    response.json({
+      enabled: true,
+      total: items.length,
+      namespaces,
+      items,
+      vector: {
+        enabled: stats?.vector?.enabled === true,
+        model: stats?.vector?.model ?? null,
+        embedded: typeof stats?.vector?.embedded === "number" ? stats.vector.embedded : 0
+      }
+    });
   } catch (error) {
     response.status(502).json({
       message: `长期记忆服务暂不可用：${describeAgentError(error)}`
@@ -3177,10 +3192,12 @@ function applyPythonLessonStep(
   switch (step.node) {
     case "retrieve": {
       if (typeof step.hits === "number") {
+        const external = typeof step.externalHits === "number" ? step.externalHits : 0;
+        const externalNote = external > 0 ? `（含 ${external} 条外部 MCP 教研资料）` : "";
         tracker.detail(
           "py-retrieve",
           step.hits > 0
-            ? `检索到 ${step.hits} 条知识库依据`
+            ? `检索到 ${step.hits} 条参考依据${externalNote}`
             : "知识库未命中，将依据通用教学法撰写"
         );
       }
@@ -3268,6 +3285,25 @@ function applyPythonLessonStep(
     default:
       return;
   }
+}
+
+/**
+ * 把 Python 备课工作流命中的外部 MCP 教研资料（source=mcp）映射成前端引用结构。
+ * 知识库引用由 Node searchKnowledge 负责，外部 MCP 资料由 Python 工作流按需读取，
+ * 两者在 BFF 合流后一起随 citation / done 事件下发并保存进训练记录。
+ */
+function buildExternalCitationsFromMeta(meta?: LessonWorkflowMeta): StoredCitation[] {
+  const items = meta?.externalCitations || [];
+  return items.map((item, index) => ({
+    id: `mcp-${item.server}-${index}-${item.documentName}`,
+    knowledgeBaseId: `mcp:${item.server}`,
+    knowledgeBaseName: "外部教研资料（MCP）",
+    documentId: `mcp:${item.server}:${item.documentName}`,
+    documentName: item.documentName,
+    snippet: item.snippet,
+    source: "external",
+    score: item.score
+  }));
 }
 
 /**
@@ -3406,6 +3442,13 @@ async function streamLessonPlanRequest(
             );
             draft = result.draft;
             workflowMeta = result.meta;
+            const externalCitations = buildExternalCitationsFromMeta(result.meta);
+            if (externalCitations.length) {
+              citations = [...citations, ...externalCitations];
+              for (const citation of externalCitations) {
+                writeSse(response, "citation", citation);
+              }
+            }
             recordPythonLessonRun({
               ok: true,
               mode,

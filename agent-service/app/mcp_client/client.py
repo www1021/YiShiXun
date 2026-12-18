@@ -10,6 +10,8 @@ import asyncio
 import json
 import logging
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -124,6 +126,19 @@ class McpServerClient:
             raise McpClientError(f"MCP 服务器 {config.id} 缺少 URL。")
         return config.url
 
+    @asynccontextmanager
+    async def session(self) -> AsyncIterator[Any]:
+        """复用同一条 MCP 连接连续调用多个工具（如先列目录再读文件），避免反复拉起子进程。"""
+        try:
+            async with Client(self._transport(), read_timeout_seconds=self.config.timeout_s) as client:
+                yield client
+        except McpClientError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - normalize SDK/transport errors
+            raise McpClientError(
+                f"MCP 服务器 {self.config.id} 不可用: {_describe_exception(exc)}"
+            ) from exc
+
     async def list_tools(self) -> list[dict[str, Any]]:
         try:
             async with Client(self._transport(), read_timeout_seconds=self.config.timeout_s) as client:
@@ -194,6 +209,13 @@ class McpServerRegistry:
             known = "、".join(self._servers) or "无"
             raise McpClientError(f"未知 MCP 服务器: {resolved}（可用：{known}）")
         return server
+
+    def session(self, server_id: str | None = None) -> Any:
+        """返回指定 MCP 服务器的连接上下文（async with registry.session(id) as client）。"""
+        server = self.get(server_id)
+        if not server.config.enabled:
+            raise McpClientError(f"MCP 服务器 {server.config.id} 已禁用。")
+        return server.session()
 
     def public_configs(self) -> list[dict[str, Any]]:
         return [server.config.public_dict() for server in self._servers.values()]

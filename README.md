@@ -30,13 +30,13 @@
 
 | 模块 | 能力 |
 |---|---|
-| **模拟课堂** | 多智能体虚拟学生（学优 / 中等 / 薄弱 / 沉默 / 调皮）实时应答；跑题、插嘴、纪律等课堂事件触发与闭环；点名路由、观察提示、课堂报告；**暂停 / 继续 / steer 调控**；坚持「系统不替教师发言」；引用长期记忆时给出轻提示（哪名学生、哪条记忆） |
+| **模拟课堂** | 多智能体虚拟学生（学优 / 中等 / 薄弱 / 沉默 / 调皮）实时应答；跑题、插嘴、纪律等课堂事件触发与闭环；点名路由、观察提示、课堂报告；**暂停 / 继续 / steer 调控**；坚持「系统不替教师发言」；引用长期记忆时给出轻提示（哪名学生、哪条记忆）；检索节点按需读取第三方 Filesystem MCP 中的本地教研资料 |
 | **说课训练** | 阶段结构检测，研究员 / 教研员 / 专家多角色提问与追问答辩，自动生成训练报告 |
-| **教案** | 教案生成、诊断、优化与 docx 导出；Python 侧提供 `draft → critic → revise` 反思闭环工作流与 SSE 进度；结果页展示教研评审（初评/复评分、修订轮次、问题与建议、引用文档） |
+| **教案** | 教案生成、诊断、优化与 docx 导出；Python 侧提供 `draft → critic → revise` 反思闭环工作流与 SSE 进度；结果页展示教研评审（初评/复评分、修订轮次、问题与建议、引用文档）；检索节点按需读取外部 MCP 教研资料，并以「外部教研资料（MCP）」引用展示 |
 | **实习反思** | 基于课堂观察证据的反思生成、诊断与优化 |
 | **成长档案** | 汇聚四类训练，自动生成提问、语言、控场、应变、公平等多维诊断与成长趋势 |
 | **知识库** | 课件 / 文档上传、混合检索与引用；与 RAG 2.0 索引实时同步 |
-| **长期记忆** | 独立管理页查看全部记忆（按命名空间分组）、单条删除与按组/全部清空（二次确认）；课堂与教案实时消费同一份记忆 |
+| **长期记忆** | 独立管理页查看全部记忆（按命名空间分组）、单条删除与按组/全部清空（二次确认）；召回采用 **bge-m3 向量 + 关键词混合评分**（向量不可用时自动回退关键词），页面显示向量索引状态；课堂与教案实时消费同一份记忆 |
 | **运行诊断** | 每次课堂回合 / 课堂调度 / 备课工作流都写入运行记录：成功率、平均耗时、工具调用、参数校验失败步骤与 Token；可展开查看逐节点轨迹（检索 → 调度 → 学生 Actor → 评审 → 修订） |
 | **易班联动** | 易班优课、易班实践、易班社群场景接入 |
 
@@ -44,10 +44,10 @@
 
 - **课堂多智能体（LangGraph）**：回合子图 `retrieve → orchestrate → Send 并行 student_actor ×N → observer`；线程图 `wait_for_teacher(interrupt) ↔ run_turn`，`AsyncSqliteSaver` 持久化（`thread_id = sessionId`），支持暂停、恢复、指令注入与断点重放。
 - **RAG 2.0**：清洗（零宽字符 / 页码 / 页眉页脚 / SimHash 近重复）→ 结构感知父子切片（1200 / 400，句级 15% overlap，表格独立）→ `bge-m3` → **Qdrant 向量 + SQLite FTS5（jieba）混合检索** → RRF（k=60）→ 拒答 → MMR → 引用。
-- **长期记忆 + 会话摘要**：LangGraph `AsyncSqliteStore` 按 `student_type` 命名空间沉淀表现记忆，置信度过滤、去重、容量淘汰；每 4 轮增量摘要注入调度提示词，失败确定性回退。
+- **长期记忆 + 会话摘要**：LangGraph `AsyncSqliteStore` 按 `student_type` 命名空间沉淀表现记忆，置信度过滤、去重、容量淘汰；召回为 **bge-m3 向量（独立 `memory_embeddings` 表，缺失向量按需补齐）与中文关键词重叠的混合评分**，embedding 不可用时自动退回纯关键词；每 4 轮增量摘要注入调度提示词，失败确定性回退。
 - **运行可观测**：课堂回合（Python）、课堂调度（Node 工具循环）、备课工作流（Python）统一落库到 `agent_runs`（任务、模型、状态、逐节点轨迹、工具调用、耗时、token），`/api/ai/agent-runs`、MCP `list_agent_runs` 与前端「运行诊断」页共享同一份记录。
 - **统一数据落盘**：checkpoint、长期记忆 Store、RAG 索引元数据统一保存在 `agent_runtime.db`；向量在 Qdrant（`QDRANT_MODE=server` 走 Docker，`local` 为本地文件模式）。
-- **工具层 + MCP**：Pydantic 工具注册表（`rag_search` / `memory_search`）；Node `/mcp` 暴露 7 个工具（课堂状态 / 时间线 / 调控 / 知识检索 / 轨迹 / 用量）；Python 官方 SDK MCP Client 支持多服务器（Streamable HTTP / stdio），内置 Node 工具并默认接入**第三方官方 Filesystem MCP**（只读挂载 `agent-service/data/mcp-files` 示例教研资料），`AGENT_MCP_SERVERS` 可追加任意 stdio / HTTP MCP；「运行诊断 → MCP 工具」可直接查看服务器状态、工具列表并试调用。
+- **工具层 + MCP**：Pydantic 工具注册表（`rag_search` / `memory_search`）；Node `/mcp` 暴露 7 个工具（课堂状态 / 时间线 / 调控 / 知识检索 / 轨迹 / 用量）；Python 官方 SDK MCP Client 支持多服务器（Streamable HTTP / stdio），内置 Node 工具并默认接入**第三方官方 Filesystem MCP**（只读挂载 `agent-service/data/mcp-files` 示例教研资料），`AGENT_MCP_SERVERS` 可追加任意 stdio / HTTP MCP；「运行诊断 → MCP 工具」可直接查看服务器状态、工具列表并试调用；**课堂与教案的 retrieve 节点按需通过 MCP 读取 Filesystem 中的本地教研资料**（复用同一连接列目录 + 读文本，关键词挑片段、30s 缓存、失败不阻塞），不依赖是否选择知识库，教案结果作为外部引用展示。
 - **模型网关**：统一 OpenAI 兼容与 Anthropic Messages 协议，超时 / 指数退避重试 / 跨服务商回退 / 用量落库；**LLM 评委**（rubric + 原文证据 + 严格 JSON 校验），规则前置门禁不通过不消耗 token。
 - **可观测性（可选）**：Node 与 Python 双侧接入 Langfuse（traces / generations / prompt management / datasets），未配置 key 时全部 no-op。
 - **评测体系**：promptfoo 四套配置（judge / orchestrator / rag / tool）+ 24 条中文 RAG 黄金集 + 可复现的真实模型 A/B 脚本。
@@ -108,9 +108,9 @@ flowchart LR
 <details>
 <summary>测试与实验覆盖</summary>
 
-- **Node**：`npm run test:ai` 46 passed（网关 / 评委 / Prompt / 工具循环 / 课堂调度 / 调控 / Python 运行时契约 / 运行轨迹映射 / 教案工作流适配 / MCP），`npm run test:knowledge` 1 passed。
-- **Python**：`pytest` 64 passed / 2 skipped（Qdrant 集成与 MCP Node 联调需环境变量开关；Filesystem MCP 集成用例在已 `npm install` 时默认运行），mock LLM 不消耗真实 token。
-- **真实模型冒烟**：本地 `qwen2.5:7b` 课堂 1 轮 14.1s，`generationMode=llm`、`validationPassed=true`；Python MCP Client 列出 Node 7 个工具与第三方 Filesystem 10 个只读工具，并读取示例教研资料成功；`npm run smoke` 11/11 通过（约 62s）。
+- **Node**：`npm run test:ai` 47 passed（网关 / 评委 / Prompt / 工具循环 / 课堂调度 / 调控 / Python 运行时契约 / 运行轨迹映射 / 教案工作流适配 / MCP），`npm run test:knowledge` 1 passed。
+- **Python**：`pytest` 74 passed / 2 skipped（Qdrant 集成与 MCP Node 联调需环境变量开关；Filesystem MCP 集成用例在已 `npm install` 时默认运行），mock LLM 不消耗真实 token。
+- **真实模型冒烟**：本地 `qwen2.5:7b` + `bge-m3`；课堂回合约 15s、引用记忆 3 条；教案流式生成约 90s（6 章节，初评 78 → 复评 82，1 轮修订，外部 MCP 引用 1 条）；`npm run smoke` 11/11 通过（约 111s，含记忆向量与外部 MCP 引用断言）。
 
 </details>
 
@@ -155,7 +155,7 @@ npm run dev                                       # server :8787 + client :5173 
 # 单元测试（全部 mock，不消耗真实 token）
 npm run test:ai
 npm run test:knowledge
-npm run test:agent                                # 等价于 pytest（64 passed / 2 skipped）
+npm run test:agent                                # 等价于 pytest（74 passed / 2 skipped）
 
 # 端到端冒烟（自动起 Python Agent + Node BFF，走通 MCP、课堂回合与教案生成）
 npm run smoke                                     # 约 60s，需本机 Ollama 已 pull qwen2.5:7b / bge-m3
@@ -218,9 +218,9 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 
 - 真实模型 A/B 样本较小（3 轮 / 3 课题、单次运行、同模型盲评），仅作方向性信号，不宣称统计显著；
 - 默认运行时为 `python`（`AGENT_RUNTIME=node` 可切回旧 TS 实现）；教案的生成与优化（`generate` / `refine`）都走 Python LangGraph 工作流并推送逐节点进度（检索 → 初稿/诊断 → 评审打分 → 修订 → 复评 → 定稿），失败自动回退 Node 链；
-- 长期记忆召回基于关键词重叠而非向量，按 `student_type` 聚合而非学生个体；记忆管理页只能查看与删除，暂不支持手动新增或编辑；
-- 本地 7B 模型纯文本约 0.6–0.65s/字，长会话摘要与高并发未压测；本地 Ollama 不返回 token 用量，运行诊断页对 Python 运行显示「—」；
-- 第三方 MCP 已接入并可在「运行诊断 → MCP 工具」与 `/api/mcp/*` 发现、试调用，但尚未自动注入课堂 / 教案提示词（避免不可控上下文与额外 token）；Filesystem MCP 默认 `--read-only` 只读挂载示例目录；
+- 长期记忆按 `student_type` 聚合而非学生个体；召回阈值为保守默认（`AGENT_MEMORY_MIN_VECTOR_SCORE=0.55`，bge-m3 对无关文本约 0.3–0.5），短查询语义命中偏保守，可按需调低；记忆管理页只能查看与删除，暂不支持手动新增或编辑；
+- 本地 7B 模型纯文本约 0.6–0.65s/字，长会话摘要与高并发未压测；本地 Ollama 不返回 token 用量，运行诊断页对 Python 运行显示「—」；教案 draft/revise 单次可能接近 30s，已单独放宽到 90s（`AGENT_LESSON_LLM_TIMEOUT_S`）；
+- 第三方 MCP 资料已接入课堂 / 教案 retrieve 节点，但自动接入目前面向 Filesystem 类 MCP（需支持 `directory_tree` / `read_text_file`），只读取文本类文件（md / txt / json / csv / yaml），不支持 PDF / 图片；资料不写入 RAG 索引，每次检索按需读取并缓存 30s；Filesystem MCP 默认 `--read-only` 只读挂载示例目录；
 - `/mcp`、`/api/mcp/*` 与 `/api/classroom/control` 为本地开发 / 演示端点，当前未接入鉴权，请勿直接暴露公网。
 
 ## 贡献与许可

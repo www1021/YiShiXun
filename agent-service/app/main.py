@@ -11,6 +11,7 @@ from .graphs.classroom_thread import create_classroom_runtime
 from .graphs.lesson_workflow import build_lesson_graph
 from .llm.ollama_chat import OllamaChatClient
 from .mcp_client.client import create_mcp_registry
+from .mcp_client.knowledge import build_mcp_knowledge_source
 from .mcp_client.router import router as mcp_router
 from .memory.router import router as memory_router
 from .memory.store import MemoryStore
@@ -44,6 +45,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.agent_memory_db_path,
         min_confidence=settings.agent_memory_min_confidence,
         max_per_namespace=settings.agent_memory_max_per_namespace,
+        embedder=app.state.rag.embedder if settings.agent_memory_vector_enabled else None,
+        vector_weight=settings.agent_memory_vector_weight,
+        min_vector_score=settings.agent_memory_min_vector_score,
     )
     app.state.tools = create_default_registry(
         rag_service=app.state.rag,
@@ -56,16 +60,26 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         model=settings.ollama_model,
         timeout_s=settings.agent_classroom_llm_timeout_s,
     )
+    app.state.mcp = create_mcp_registry(settings)
+    app.state.external_knowledge = build_mcp_knowledge_source(app.state.mcp, settings)
+    external_search = (
+        app.state.external_knowledge.search if app.state.external_knowledge is not None else None
+    )
     app.state.classroom = await create_classroom_runtime(
         settings,
         memory=app.state.memory,
         search=rag_search_tool.search,
+        external_search=external_search,
     )
-    app.state.mcp = create_mcp_registry(settings)
-    app.state.lesson_llm = app.state.memory_llm
+    app.state.lesson_llm = OllamaChatClient(
+        base_url=settings.ollama_root,
+        model=settings.ollama_model,
+        timeout_s=settings.agent_lesson_llm_timeout_s,
+    )
     app.state.lesson_workflow = build_lesson_graph(
         llm=app.state.lesson_llm,
         search=rag_search_tool.search,
+        external_search=external_search,
     )
     try:
         yield
@@ -114,5 +128,13 @@ async def health() -> dict[str, object]:
             "collection": settings.qdrant_collection,
             "embeddingModel": settings.agent_embedding_model,
             "embeddingDim": settings.agent_embedding_dim,
+        },
+        "memory": {
+            "vectorEnabled": settings.agent_memory_vector_enabled,
+            "vectorModel": (
+                settings.agent_embedding_model if settings.agent_memory_vector_enabled else None
+            ),
+            "minVectorScore": settings.agent_memory_min_vector_score,
+            "vectorWeight": settings.agent_memory_vector_weight,
         },
     }

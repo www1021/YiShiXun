@@ -32,6 +32,9 @@ const bffUrl = `http://127.0.0.1:${bffPort}`;
 const skipLesson =
   process.argv.includes("--skip-lesson") || process.env.SMOKE_SKIP_LESSON === "1";
 const lessonTimeoutMs = Number(process.env.SMOKE_LESSON_TIMEOUT_MS || 240000);
+// 每次冒烟使用独立匿名用户，避免污染开发库里的个人记忆与画像。
+const smokeUserId = `smoke_${Date.now().toString(36)}`;
+const otherUserId = `smoke_other_${Date.now().toString(36)}`;
 
 const children = [];
 const logs = new Map();
@@ -136,6 +139,7 @@ async function requestJson(url, options = {}) {
     ...options,
     headers: {
       "content-type": "application/json",
+      "x-user-id": smokeUserId,
       ...(options.headers || {})
     },
     signal: options.signal || AbortSignal.timeout(30000)
@@ -173,7 +177,11 @@ async function step(name, fn) {
 async function readLessonStream(body) {
   const response = await fetch(`${bffUrl}/api/lesson-plans/generate/stream`, {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "text/event-stream" },
+    headers: {
+      "content-type": "application/json",
+      accept: "text/event-stream",
+      "x-user-id": smokeUserId
+    },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(lessonTimeoutMs)
   });
@@ -312,7 +320,7 @@ async function main() {
     return `${body.total} 条 · ${Object.keys(body.namespaces || {}).length} 个分组 · 向量召回 ${body.vector.model}（${body.vector.embedded} 条已建索引）`;
   });
 
-  await step("豆包式用户记忆：开关 / 新增 / 编辑 / 显式记住 / 删除（自动清理）", async () => {
+  await step("豆包式用户记忆：开关 / 新增 / 编辑 / 显式记住 / 跨用户隔离 / 删除（自动清理）", async () => {
     const stamp = Date.now();
     const originalText = `冒烟测试记忆 ${stamp}：偏好情境导入`;
     const created = await requestJson(`${bffUrl}/api/memory/items`, {
@@ -328,15 +336,31 @@ async function main() {
     assert(typeof key === "string" && key, "新增记忆缺少 key");
 
     const overview = await requestJson(`${bffUrl}/api/memory`);
+    const userNamespace = `user/${smokeUserId}`;
     const found = (overview.body?.items || []).find(
-      (item) => item.key === key && (item.namespace || []).join("/") === "user/default"
+      (item) => item.key === key && (item.namespace || []).join("/") === userNamespace
     );
-    assert(found, "新增记忆未出现在 /api/memory 的 user/default 分组");
+    assert(found, `新增记忆未出现在 /api/memory 的 ${userNamespace} 分组`);
+
+    // 多用户隔离：另一个匿名用户看不到这条记忆，也不能删除它
+    const otherOverview = await requestJson(`${bffUrl}/api/memory`, {
+      headers: { "x-user-id": otherUserId }
+    });
+    assert(
+      otherOverview.status === 200 &&
+        !(otherOverview.body?.items || []).some((item) => item.key === key),
+      "其他用户看到了不属于自己的记忆"
+    );
+    const crossDelete = await requestJson(
+      `${bffUrl}/api/memory/items/${encodeURIComponent(key)}?namespace=user&namespace=${encodeURIComponent(smokeUserId)}`,
+      { method: "DELETE", headers: { "x-user-id": otherUserId } }
+    );
+    assert(crossDelete.status === 403, `跨用户删除记忆应返回 403，实际 ${crossDelete.status}`);
 
     const editedText = `冒烟测试记忆 ${stamp}：偏好情境导入与小组讨论`;
     const patched = await requestJson(`${bffUrl}/api/memory/items/${encodeURIComponent(key)}`, {
       method: "PATCH",
-      body: JSON.stringify({ namespace: ["user", "default"], text: editedText, kind: "fact" })
+      body: JSON.stringify({ namespace: ["user", smokeUserId], text: editedText, kind: "fact" })
     });
     assert(
       patched.status === 200 && patched.body?.updated === true,
@@ -377,7 +401,7 @@ async function main() {
     assert(saved.length >= 1 && saved[0]?.key, "显式记住指令没有写入记忆");
 
     const deleted = await requestJson(
-      `${bffUrl}/api/memory/items/${encodeURIComponent(key)}?namespace=user&namespace=default`,
+      `${bffUrl}/api/memory/items/${encodeURIComponent(key)}?namespace=user&namespace=${encodeURIComponent(smokeUserId)}`,
       { method: "DELETE" }
     );
     assert(
@@ -387,12 +411,12 @@ async function main() {
     for (const item of saved) {
       if (item?.key) {
         await requestJson(
-          `${bffUrl}/api/memory/items/${encodeURIComponent(item.key)}?namespace=user&namespace=default`,
+          `${bffUrl}/api/memory/items/${encodeURIComponent(item.key)}?namespace=user&namespace=${encodeURIComponent(smokeUserId)}`,
           { method: "DELETE" }
         );
       }
     }
-    return `新增/编辑/关闭拦截/重新开启/显式记住 ${saved.length} 条/清理完成`;
+    return `新增/编辑/关闭拦截/重新开启/显式记住 ${saved.length} 条/跨用户隔离 403/清理完成`;
   });
 
   await step("MCP：内置 Node + 第三方 Filesystem 服务器", async () => {

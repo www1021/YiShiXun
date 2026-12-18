@@ -1,15 +1,19 @@
 import { callAgentService, getAgentRuntimeMode } from "../agentClient.js";
+import { getCurrentUserId } from "../requestContext.js";
 import type { ChatMessage, TextContentBlock } from "../ai/types.js";
 
 /**
  * 豆包式用户长期记忆（Node BFF 侧）：
- * - 存储与检索复用 Python Agent Service 的 MemoryStore（命名空间 user/default）；
+ * - 存储与检索复用 Python Agent Service 的 MemoryStore（命名空间 user/<userId>，按匿名用户隔离）；
  * - 主对话 / 教案 / 虚拟课堂 / 说课训练共用同一份用户画像 + 相关记忆；
  * - 显式「记住…」由 Python 确定性解析并立即写入；隐式抽取在回答结束后后台调用本地模型；
  * - 关闭记忆开关后停止召回与自动写入，已有数据保留。
  */
 
-export const USER_MEMORY_NAMESPACE = ["user", "default"];
+export function userMemoryNamespace(userId: string = getCurrentUserId()): string[] {
+  return ["user", userId];
+}
+
 export const USER_MEMORY_KINDS = ["preference", "fact", "note"] as const;
 
 export type UserMemoryKind = (typeof USER_MEMORY_KINDS)[number];
@@ -170,7 +174,7 @@ export async function loadUserMemoryContext(query: string): Promise<UserMemoryCo
           }>;
         }>("/agent/memory/search", {
           body: {
-            namespace: USER_MEMORY_NAMESPACE,
+            namespace: userMemoryNamespace(),
             query: trimmed.slice(0, 300),
             limit: 4,
             kinds: USER_MEMORY_KINDS,
@@ -213,7 +217,7 @@ export async function ingestUserMemory(text: string): Promise<UserMemoryIngestRe
       {
         body: {
           text: text.slice(0, 500),
-          namespace: USER_MEMORY_NAMESPACE,
+          namespace: userMemoryNamespace(),
           source: "explicit"
         },
         timeoutMs: 5000
@@ -252,7 +256,7 @@ export async function extractUserMemories(text: string): Promise<number> {
       "/agent/memory/extract",
       {
         body: {
-          namespace: USER_MEMORY_NAMESPACE,
+          namespace: userMemoryNamespace(),
           text: text.slice(0, 2400),
           kind: "note",
           maxItems: 3,
@@ -299,7 +303,7 @@ export async function rememberUserMemory(options: {
     "/agent/memory/remember",
     {
       body: {
-        namespace: USER_MEMORY_NAMESPACE,
+        namespace: userMemoryNamespace(),
         text: options.text,
         kind: options.kind || "note",
         confidence: options.confidence ?? 0.9,

@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Annotated, Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from ..identity import DEFAULT_USER_ID, user_namespace
 from ..llm.ollama_chat import ChatJsonClient, LlmError
 from ..observability import resolve_prompt
 
@@ -51,6 +52,7 @@ LESSON_REVISE_SYSTEM = """你是教学设计修改专家。请根据评审意见
 
 class LessonState(TypedDict, total=False):
     input: dict[str, Any]
+    userId: str
     mode: str
     knowledge: list[dict[str, Any]]
     memories: list[dict[str, Any]]
@@ -414,14 +416,15 @@ def build_lesson_graph(
                 ]
             except Exception as exc:  # noqa: BLE001 - external MCP is best effort
                 warnings.append(f"external failed: {exc}")
-        # 用户画像与长期记忆（教师偏好 / 个人信息 / 备注）：关闭记忆或失败时不注入。
+        # 用户画像与长期记忆（教师偏好 / 个人信息 / 备注）：按 userId 隔离，关闭记忆或失败时不注入。
         memories: list[dict[str, Any]] = []
         user_profile = ""
         if memory is not None and query:
+            user_id = str(state.get("userId") or DEFAULT_USER_ID)
             try:
-                if await memory.is_enabled():
+                if await memory.is_enabled(user_id):
                     found_memories = await memory.search(
-                        ("user", "default"),
+                        user_namespace(user_id),
                         query=query,
                         limit=memory_top_k,
                         kinds=("preference", "fact", "note"),
@@ -436,7 +439,7 @@ def build_lesson_graph(
                         for item in found_memories
                         if item["value"].get("text")
                     ]
-                    profile = await memory.get_profile()
+                    profile = await memory.get_profile(user_id)
                     user_profile = str(profile.get("content") or "") if profile else ""
             except Exception as exc:  # noqa: BLE001 - memory is best effort
                 warnings.append(f"memory failed: {exc}")
@@ -618,6 +621,7 @@ def build_initial_state(
     quality_threshold: float = 80.0,
     mode: str = "generate",
     current_draft: dict[str, Any] | None = None,
+    user_id: str = DEFAULT_USER_ID,
 ) -> dict[str, Any]:
     normalized_mode = "refine" if mode == "refine" and isinstance(current_draft, dict) else "generate"
     revisions = max(0, min(3, int(max_revisions)))
@@ -626,6 +630,7 @@ def build_initial_state(
     draft = sanitize_draft(current_draft, lesson_input) if normalized_mode == "refine" else {}
     return {
         "input": lesson_input,
+        "userId": user_id,
         "mode": normalized_mode,
         "maxRevisions": revisions,
         "qualityThreshold": max(0.0, min(100.0, float(quality_threshold))),

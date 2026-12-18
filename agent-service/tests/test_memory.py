@@ -141,10 +141,10 @@ def test_memory_candidates_from_reactions():
         ],
     )
     assert len(candidates) == 2
-    assert candidates[0]["namespace"] == ["student_type", "weak_student"]
+    assert candidates[0]["namespace"] == ["student_type", "default", "weak_student"]
     assert "出现概念误区" in candidates[0]["text"]
     assert candidates[0]["confidence"] == 0.75
-    assert candidates[1]["namespace"] == ["student_type", "silent_student"]
+    assert candidates[1]["namespace"] == ["student_type", "default", "silent_student"]
 
 
 class MemoryFakeLlm:
@@ -282,7 +282,7 @@ async def test_classroom_writes_reads_memory_and_summarizes_every_two_turns(tmp_
         state1 = await runtime.get_state("sess-mem")
         assert state1["sessionSummary"] == ""
 
-        items = await store.list_memories(("student_type", "top_student"))
+        items = await store.list_memories(("student_type", "default", "top_student"))
         assert len(items) == 1
         assert "能正确回应" in items[0]["value"]["text"]
 
@@ -293,7 +293,7 @@ async def test_classroom_writes_reads_memory_and_summarizes_every_two_turns(tmp_
         assert len(state2["history"]) == 2
         assert state2["history"][1]["reactionSummary"].startswith("周小舟(misconception)")
 
-        weak_items = await store.list_memories(("student_type", "weak_student"))
+        weak_items = await store.list_memories(("student_type", "default", "weak_student"))
         assert len(weak_items) == 1
         assert "出现概念误区" in weak_items[0]["value"]["text"]
 
@@ -639,3 +639,123 @@ async def test_classroom_injects_user_profile_and_teacher_memory(tmp_path):
     assert candidates[1]["kind"] == "fact"
     assert "关于用户本人" in user_llm.calls[-1]["system"] or "用户（一位师范生或教师）" in user_llm.calls[-1]["system"]
     assert "用户（一位师范生或教师）" in USER_MEMORY_EXTRACTOR_SYSTEM
+
+
+async def test_memory_settings_profile_and_listing_isolated_per_user(tmp_path):
+    store = await make_store(tmp_path)
+    try:
+        await store.remember(
+            ["user", "u_a"],
+            text="A 老师偏好情境导入，每节课活动不超过 2 个",
+            kind="preference",
+            confidence=0.9,
+            source="manual",
+        )
+        await store.remember(
+            ["user", "u_b"],
+            text="B 老师偏好小组合作，每节课活动不超过 3 个",
+            kind="preference",
+            confidence=0.9,
+            source="manual",
+        )
+        await store.remember(
+            ["student_type", "u_a", "weak_student"],
+            text="《分数的意义》A 老师课堂里学生出现概念误区",
+            kind="performance",
+            confidence=0.75,
+        )
+        await store.set_profile("- A 的画像：情境导入", source="manual", user_id="u_a")
+        await store.set_profile("- B 的画像：小组合作", source="manual", user_id="u_b")
+
+        # 画像按用户隔离
+        assert (await store.get_profile("u_a"))["content"] == "- A 的画像：情境导入"
+        assert (await store.get_profile("u_b"))["content"] == "- B 的画像：小组合作"
+        assert await store.get_profile("u_c") is None
+
+        # 列表与统计只返回该用户的命名空间
+        a_items = await store.list_all(user_id="u_a")
+        assert {tuple(item["namespace"]) for item in a_items} == {
+            ("user", "u_a"),
+            ("student_type", "u_a", "weak_student"),
+        }
+        b_items = await store.list_all(user_id="u_b")
+        assert {tuple(item["namespace"]) for item in b_items} == {("user", "u_b")}
+        b_stats = await store.stats(user_id="u_b")
+        assert b_stats["total"] == 1
+        assert b_stats["namespaces"] == {"user/u_b": 1}
+        assert b_stats["profile"]["exists"] is True
+        assert await store.stats(user_id="u_c") == {
+            **b_stats,
+            "total": 0,
+            "namespaces": {},
+            "kinds": {},
+            "profile": {"exists": False, "source": None, "updatedAt": None},
+        }
+
+        # 开关按用户隔离：关闭 A 不影响 B
+        await store.set_enabled(False, user_id="u_a")
+        assert await store.is_enabled("u_a") is False
+        assert await store.is_enabled("u_b") is True
+        blocked = await store.remember(["user", "u_a"], text="关闭后 A 不应写入", confidence=0.9)
+        assert blocked["stored"] is False and blocked["reason"] == "disabled"
+        assert await store.search(("user", "u_a"), query="情境 导入", limit=5) == []
+        still_ok = await store.remember(
+            ["user", "u_b"], text="B 关闭前仍可写入新的备注记忆", confidence=0.9
+        )
+        assert still_ok["stored"] is True
+        await store.set_enabled(True, user_id="u_a")
+
+        # 课堂：u_b 看不到 u_a 的用户记忆与学生表现记忆，自己写入落在自己的命名空间
+        llm = MemoryFakeLlm()
+        runtime = await make_runtime(tmp_path, llm, store)
+        try:
+            result = await runtime.run_turn(make_turn(session_id="sess-b", targetStudentId="s1"), user_id="u_b")
+            assert result["userMemoryRefs"] == []
+            orchestrator_prompt = [
+                call["prompt"] for call in llm.calls if "调度智能体" in call["system"]
+            ][-1]
+            assert "A 老师偏好情境导入" not in orchestrator_prompt
+            assert "A 的画像" not in orchestrator_prompt
+            assert "历史表现记忆" not in [
+                call["prompt"] for call in llm.calls if "学生姓名：林小满" in call["prompt"]
+            ][-1]
+
+            b_student = await store.list_memories(("student_type", "u_b", "top_student"))
+            assert len(b_student) == 1
+            assert await store.list_memories(("student_type", "default", "top_student")) == []
+        finally:
+            await runtime.close()
+    finally:
+        await store.close()
+
+
+async def test_profile_table_migrates_legacy_single_row_to_default_user(tmp_path):
+    import aiosqlite
+
+    db_path = tmp_path / "memory.db"
+    connection = await aiosqlite.connect(str(db_path), isolation_level=None)
+    await connection.execute(
+        """
+        CREATE TABLE memory_profile (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          content TEXT NOT NULL,
+          source TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        )
+        """
+    )
+    await connection.execute(
+        "INSERT INTO memory_profile (id, content, source, updated_at) VALUES (1, '- 旧画像：情境导入', 'manual', 123)"
+    )
+    await connection.close()
+
+    store = await MemoryStore.create(db_path)
+    try:
+        migrated = await store.get_profile("default")
+        assert migrated == {"content": "- 旧画像：情境导入", "source": "manual", "updatedAt": 123}
+        assert await store.get_profile("u_other") is None
+        await store.set_profile("- 新用户画像", source="manual", user_id="u_other")
+        assert (await store.get_profile("default"))["content"] == "- 旧画像：情境导入"
+    finally:
+        await store.close()
+

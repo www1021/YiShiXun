@@ -14,6 +14,7 @@ from langgraph.graph import START, StateGraph
 from langgraph.types import Command, interrupt
 
 from ..config import Settings
+from ..identity import DEFAULT_USER_ID, student_type_namespace, user_namespace
 from ..llm.ollama_chat import ChatJsonClient, LlmError, OllamaChatClient
 from ..observability import observe_span, resolve_prompt
 from ..memory.checkpoint import open_checkpointer
@@ -38,6 +39,7 @@ class ClassroomAgentError(RuntimeError):
 
 class ThreadState(TypedDict, total=False):
     sessionId: str
+    userId: str
     control: dict[str, Any]
     turnCount: int
     pending: dict[str, Any]
@@ -74,6 +76,7 @@ def normalize_control(value: Any) -> dict[str, Any]:
 async def _load_student_memories(
     memory: MemoryStore | None,
     *,
+    user_id: str,
     students: list[dict[str, Any]],
     query: str,
     top_k: int,
@@ -87,17 +90,22 @@ async def _load_student_memories(
         if isinstance(student, dict) and student.get("type")
     }
     for student_type in sorted(student_types):
-        try:
-            items = await memory.search(
-                ("student_type", student_type), query=query, limit=top_k
-            )
-        except MemoryStoreError:
-            continue
-        notes = [
-            str(item["value"].get("text") or "").strip()
-            for item in items
-            if item["value"].get("text")
+        namespaces: list[tuple[str, ...]] = [
+            student_type_namespace(user_id, student_type)
         ]
+        if user_id == DEFAULT_USER_ID:
+            # 兼容旧数据：default 用户的早期记忆存在 ("student_type", <type>)
+            namespaces.append(("student_type", student_type))
+        notes: list[str] = []
+        for namespace in namespaces:
+            try:
+                items = await memory.search(namespace, query=query, limit=top_k)
+            except MemoryStoreError:
+                continue
+            for item in items:
+                text = str(item["value"].get("text") or "").strip()
+                if text and text not in notes:
+                    notes.append(text)
         if notes:
             result[student_type] = notes[:top_k]
     return result
@@ -106,6 +114,7 @@ async def _load_student_memories(
 async def _remember_reactions(
     memory: MemoryStore | None,
     *,
+    user_id: str,
     session_id: str,
     topic: str,
     reactions: list[dict[str, Any]],
@@ -114,7 +123,7 @@ async def _remember_reactions(
     if memory is None:
         return writes
     candidates = memory_candidates_from_reactions(
-        session_id=session_id, topic=topic, reactions=reactions
+        session_id=session_id, topic=topic, reactions=reactions, user_id=user_id
     )
     for candidate in candidates:
         try:
@@ -198,6 +207,7 @@ def build_thread_graph(
         action = pending.get("action") or {}
         topic = str(state_summary.get("topic") or "")
         teacher_text = str(pending.get("teacherText") or "")
+        user_id = str(pending.get("userId") or state.get("userId") or DEFAULT_USER_ID)
         memory_query = " ".join(
             part
             for part in [
@@ -209,15 +219,15 @@ def build_thread_graph(
             if part
         )[:120]
         student_memories = await _load_student_memories(
-            memory, students=students, query=memory_query, top_k=memory_top_k
+            memory, user_id=user_id, students=students, query=memory_query, top_k=memory_top_k
         )
         teacher_memories: list[str] = []
         user_profile = ""
         if memory is not None and memory_query:
             try:
-                if await memory.is_enabled():
+                if await memory.is_enabled(user_id):
                     found = await memory.search(
-                        ("user", "default"),
+                        user_namespace(user_id),
                         query=memory_query,
                         limit=4,
                         kinds=("preference", "fact", "note"),
@@ -228,7 +238,7 @@ def build_thread_graph(
                         for item in found
                         if item["value"].get("text")
                     ]
-                    profile = await memory.get_profile()
+                    profile = await memory.get_profile(user_id)
                     user_profile = str(profile.get("content") or "") if profile else ""
             except MemoryStoreError:
                 pass
@@ -276,7 +286,7 @@ def build_thread_graph(
                 }
             )
         memory_writes = await _remember_reactions(
-            memory, session_id=session_id, topic=topic, reactions=reactions
+            memory, user_id=user_id, session_id=session_id, topic=topic, reactions=reactions
         )
         turn_no = int(state.get("turnCount") or 0) + 1
         reaction_summary = "；".join(
@@ -411,7 +421,9 @@ class ClassroomAgentRuntime:
                 "control": normalize_control(values.get("control")),
             }
 
-    async def run_turn(self, request: ClassroomTurnRequest) -> dict[str, Any]:
+    async def run_turn(
+        self, request: ClassroomTurnRequest, *, user_id: str = DEFAULT_USER_ID
+    ) -> dict[str, Any]:
         session_id = request.sessionId.strip()
         if not session_id:
             raise ClassroomAgentError("sessionId is required", 400)
@@ -452,6 +464,7 @@ class ClassroomAgentRuntime:
                 started = time.perf_counter()
                 payload = {
                     "sessionId": session_id,
+                    "userId": user_id,
                     "teacherText": request.teacherText,
                     "action": request.action or {},
                     "state": request.state or {},

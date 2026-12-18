@@ -18,8 +18,12 @@ export function memoryNamespaceLabel(namespace: string[]): string {
   if (namespace[0] === "user") {
     return "我的记忆";
   }
-  if (namespace[0] === "student_type" && namespace[1]) {
-    return `${studentTypeLabel(namespace[1])}学生`;
+  if (namespace[0] === "student_type") {
+    // 新格式 ["student_type", userId, type]，兼容旧数据 ["student_type", type]
+    const type = namespace.length >= 3 ? namespace[2] : namespace[1];
+    if (type) {
+      return `${studentTypeLabel(type)}学生`;
+    }
   }
   return namespace.filter(Boolean).join(" / ") || "未命名分组";
 }

@@ -6,6 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from ..identity import DEFAULT_USER_ID, student_type_namespace
 from .registry import ToolSpec
 
 
@@ -13,12 +14,13 @@ class MemorySearchInput(BaseModel):
     student_type: str = Field(..., min_length=1, description="学生类型命名空间，如 weak_student")
     query: str = Field(..., min_length=1, description="检索问题 / 课堂上下文")
     limit: int = Field(default=5, ge=1, le=20, description="返回条数上限")
+    user_id: str = Field(default=DEFAULT_USER_ID, min_length=1, description="记忆所属用户")
 
 
 def build_memory_search_spec(memory: Any) -> ToolSpec:
     async def handler(payload: MemorySearchInput) -> list[dict[str, Any]]:
         items = await memory.search(
-            ("student_type", payload.student_type),
+            student_type_namespace(payload.user_id, payload.student_type),
             query=payload.query,
             limit=payload.limit,
         )

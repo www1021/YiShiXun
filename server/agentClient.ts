@@ -1,3 +1,5 @@
+import { getCurrentUserId } from "./requestContext.js";
+
 const DEFAULT_AGENT_SERVICE_URL = "http://127.0.0.1:8790";
 const DEFAULT_STATUS_TIMEOUT_MS = 1500;
 
@@ -38,6 +40,8 @@ export type AgentRequestOptions = {
   body?: unknown;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** 记忆隔离用的匿名用户 id；不传时取当前请求上下文（AsyncLocalStorage）里的 userId。 */
+  userId?: string;
 };
 
 export async function callAgentService<T>(
@@ -49,12 +53,20 @@ export async function callAgentService<T>(
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
   const hasBody = options.body !== undefined;
+  const headers: Record<string, string> = {};
+  if (hasBody) {
+    headers["content-type"] = "application/json";
+  }
+  const userId = options.userId ?? getCurrentUserId();
+  if (userId) {
+    headers["x-user-id"] = userId;
+  }
 
   let response: Response;
   try {
     response = await fetch(`${getAgentServiceUrl()}${normalizedPath}`, {
       method: options.method ?? (hasBody ? "POST" : "GET"),
-      headers: hasBody ? { "content-type": "application/json" } : undefined,
+      headers: Object.keys(headers).length ? headers : undefined,
       body: hasBody ? JSON.stringify(options.body) : undefined,
       signal
     });

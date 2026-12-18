@@ -43,7 +43,7 @@ class MemorySettingsRequest(BaseModel):
 
 class MemoryIngestRequest(BaseModel):
     text: str
-    namespace: list[str] = Field(default_factory=lambda: ["user", "default"])
+    namespace: list[str] | None = None
     source: str = "explicit"
 
 

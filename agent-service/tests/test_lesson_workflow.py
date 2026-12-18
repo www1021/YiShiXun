@@ -387,6 +387,30 @@ async def test_lesson_workflow_injects_user_profile_and_memories(tmp_path):
         assert "教师长期偏好与要求" in critic_prompt
         assert "情境导入" in critic_prompt
 
+        # 其他用户（userId 不同）看不到这份记忆与画像
+        llm_other = LessonFakeLlm(scores=[90])
+        graph_other = build_lesson_graph(llm=llm_other, search=None, memory=store)
+        result_other = await graph_other.ainvoke(
+            build_initial_state(LESSON_INPUT, max_revisions=0, user_id="u_other")
+        )
+        assert result_other["memories"] == [] and result_other["userProfile"] == ""
+        draft_prompt_other = next(
+            call["prompt"] for call in llm_other.calls if "资深教研员" in call["system"]
+        )
+        assert "教师画像与长期记忆" not in draft_prompt_other
+
+        # 其他用户（userId 不同）看不到这份记忆与画像
+        llm_other = LessonFakeLlm(scores=[90])
+        graph_other = build_lesson_graph(llm=llm_other, search=None, memory=store)
+        result_other = await graph_other.ainvoke(
+            build_initial_state(LESSON_INPUT, max_revisions=0, user_id="u_other")
+        )
+        assert result_other["memories"] == [] and result_other["userProfile"] == ""
+        draft_prompt_other = next(
+            call["prompt"] for call in llm_other.calls if "资深教研员" in call["system"]
+        )
+        assert "教师画像与长期记忆" not in draft_prompt_other
+
         # 关闭记忆后不再注入画像与记忆
         await store.set_enabled(False)
         llm2 = LessonFakeLlm(scores=[90])

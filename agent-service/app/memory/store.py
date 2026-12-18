@@ -1,12 +1,14 @@
 """长期记忆 Store：基于 LangGraph AsyncSqliteStore 的命名空间记忆。
 
 设计要点：
-- 命名空间分层：("student_type", <type>) 跨课堂沉淀学生画像表现记忆，
-  ("teacher", <id>) 或自定义命名空间可供教师偏好等使用；
+- 命名空间按用户隔离：("user", <userId>) 保存教师偏好/个人信息/备注，
+  ("student_type", <userId>, <type>) 跨课堂沉淀该用户课堂里学生画像的表现记忆
+  （default 用户兼容旧的 ("student_type", <type>)）；
 - 写入前做规范化、置信度阈值、精确/包含去重（命中则强化旧记忆而不是堆积重复条目）；
 - 每个命名空间有容量上限，超出时按「置信度最低 → 最久未更新」淘汰；
 - 召回支持 bge-m3 向量 + 中文关键词混合评分（向量存独立 memory_embeddings 表，
   按需补齐缺失向量；embedding 服务不可用时自动退回纯关键词评分，不阻塞课堂）；
+- 记忆开关与用户画像按 userId 独立存储；
 - 可查、可删、可按命名空间清空，满足隐私与可控性要求。
 """
 
@@ -25,6 +27,7 @@ from typing import Any
 import aiosqlite
 from langgraph.store.sqlite.aio import AsyncSqliteStore
 
+from ..identity import DEFAULT_USER_ID, namespace_owned_by
 from ..rag.db import keywords
 from ..rag.embeddings import Embedder
 
@@ -61,6 +64,16 @@ def _now_ms() -> int:
 
 def _namespace_label(namespace: Sequence[str]) -> str:
     return "/".join(str(label) for label in namespace)
+
+
+def _user_id_from_namespace(namespace: Sequence[str]) -> str:
+    """从命名空间推导所属用户：("user", uid) 或 ("student_type", uid, type)。"""
+    labels = tuple(str(label) for label in namespace)
+    if labels[:1] == ("user",) and len(labels) >= 2:
+        return labels[1]
+    if labels[:1] == ("student_type",) and len(labels) >= 3:
+        return labels[1]
+    return DEFAULT_USER_ID
 
 
 def _normalize_vector(vector: Sequence[float]) -> list[float] | None:
@@ -148,41 +161,85 @@ class MemoryStore:
             )
             """
         )
+        await self._migrate_profile_table()
+
+    async def _migrate_profile_table(self) -> None:
+        """用户画像按 userId 存储；旧版单行表（id=1）自动迁移到 default 用户。"""
+        cursor = await self._connection.execute("PRAGMA table_info(memory_profile)")
+        columns = [str(row[1]) for row in await cursor.fetchall()]
+        await cursor.close()
+        if not columns:
+            await self._connection.execute(
+                """
+                CREATE TABLE memory_profile (
+                  user_id TEXT PRIMARY KEY,
+                  content TEXT NOT NULL,
+                  source TEXT NOT NULL,
+                  updated_at INTEGER NOT NULL
+                )
+                """
+            )
+            return
+        if "user_id" in columns:
+            return
         await self._connection.execute(
             """
-            CREATE TABLE IF NOT EXISTS memory_profile (
-              id INTEGER PRIMARY KEY CHECK (id = 1),
+            CREATE TABLE memory_profile_by_user (
+              user_id TEXT PRIMARY KEY,
               content TEXT NOT NULL,
               source TEXT NOT NULL,
               updated_at INTEGER NOT NULL
             )
             """
         )
+        await self._connection.execute(
+            """
+            INSERT OR REPLACE INTO memory_profile_by_user (user_id, content, source, updated_at)
+            SELECT ?, content, source, updated_at FROM memory_profile WHERE id = 1
+            """,
+            (DEFAULT_USER_ID,),
+        )
+        await self._connection.execute("DROP TABLE memory_profile")
+        await self._connection.execute(
+            "ALTER TABLE memory_profile_by_user RENAME TO memory_profile"
+        )
 
-    async def is_enabled(self) -> bool:
-        """长期记忆总开关（默认开启）；关闭后停止召回与自动写入，已有数据保留。"""
+    @staticmethod
+    def _setting_key(user_id: str) -> str:
+        return f"enabled:{user_id}"
+
+    async def is_enabled(self, user_id: str = DEFAULT_USER_ID) -> bool:
+        """某个用户的长期记忆开关（默认开启）；关闭后停止召回与自动写入，已有数据保留。"""
         cursor = await self._connection.execute(
-            "SELECT value FROM memory_settings WHERE key = 'enabled'"
+            "SELECT value FROM memory_settings WHERE key = ?", (self._setting_key(user_id),)
         )
         row = await cursor.fetchone()
         await cursor.close()
+        if row is None and user_id == DEFAULT_USER_ID:
+            # 兼容旧版全局开关（默认用户）
+            cursor = await self._connection.execute(
+                "SELECT value FROM memory_settings WHERE key = 'enabled'"
+            )
+            row = await cursor.fetchone()
+            await cursor.close()
         if row is None:
             return True
         return str(row[0]) != "0"
 
-    async def set_enabled(self, enabled: bool) -> bool:
+    async def set_enabled(self, enabled: bool, user_id: str = DEFAULT_USER_ID) -> bool:
         await self._connection.execute(
             """
-            INSERT INTO memory_settings (key, value, updated_at) VALUES ('enabled', ?, ?)
+            INSERT INTO memory_settings (key, value, updated_at) VALUES (?, ?, ?)
             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
             """,
-            ("1" if enabled else "0", _now_ms()),
+            (self._setting_key(user_id), "1" if enabled else "0", _now_ms()),
         )
         return bool(enabled)
 
-    async def get_profile(self) -> dict[str, Any] | None:
+    async def get_profile(self, user_id: str = DEFAULT_USER_ID) -> dict[str, Any] | None:
         cursor = await self._connection.execute(
-            "SELECT content, source, updated_at FROM memory_profile WHERE id = 1"
+            "SELECT content, source, updated_at FROM memory_profile WHERE user_id = ?",
+            (user_id,),
         )
         row = await cursor.fetchone()
         await cursor.close()
@@ -190,23 +247,27 @@ class MemoryStore:
             return None
         return {"content": str(row[0] or ""), "source": str(row[1] or "auto"), "updatedAt": int(row[2] or 0)}
 
-    async def set_profile(self, content: str, *, source: str = "auto") -> dict[str, Any]:
+    async def set_profile(
+        self, content: str, *, source: str = "auto", user_id: str = DEFAULT_USER_ID
+    ) -> dict[str, Any]:
         text = "\n".join(
             line for line in (normalize_text(part) for part in content.splitlines()) if line
         )[:1200]
         now = _now_ms()
         if not text:
-            await self._connection.execute("DELETE FROM memory_profile WHERE id = 1")
+            await self._connection.execute(
+                "DELETE FROM memory_profile WHERE user_id = ?", (user_id,)
+            )
             return {"content": "", "source": "empty", "updatedAt": now}
         await self._connection.execute(
             """
-            INSERT INTO memory_profile (id, content, source, updated_at) VALUES (1, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
+            INSERT INTO memory_profile (user_id, content, source, updated_at) VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
               content = excluded.content,
               source = excluded.source,
               updated_at = excluded.updated_at
             """,
-            (text, source, now),
+            (user_id, text, source, now),
         )
         return {"content": text, "source": source, "updatedAt": now}
 
@@ -345,7 +406,7 @@ class MemoryStore:
             raise MemoryStoreError("记忆内容过短（至少 4 个字符）。")
         if len(norm) > 240:
             norm = norm[:240]
-        if not await self.is_enabled():
+        if not await self.is_enabled(_user_id_from_namespace(ns)):
             return {"stored": False, "reason": "disabled", "namespace": list(ns)}
         confidence = max(0.0, min(1.0, float(confidence)))
         if confidence < self.min_confidence:
@@ -478,7 +539,7 @@ class MemoryStore:
         await self._store.setup()
         query_text = (query or "").strip()
         # 关闭记忆后停止召回（仍允许 query=None 的管理列表查看已有数据）。
-        if query_text and not await self.is_enabled():
+        if query_text and not await self.is_enabled(_user_id_from_namespace(ns)):
             return []
         items = await self._exact_items(ns, limit=500)
         if not exact:
@@ -571,8 +632,10 @@ class MemoryStore:
     ) -> list[dict[str, Any]]:
         return await self.search(namespace, query=None, limit=limit, exact=exact)
 
-    async def list_all(self, *, limit: int = 200) -> list[dict[str, Any]]:
-        """跨命名空间列出全部记忆，供前端记忆管理页查看与删除。"""
+    async def list_all(
+        self, *, limit: int = 200, user_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        """跨命名空间列出记忆，供前端记忆管理页查看与删除；传 user_id 时只返回该用户的。"""
         await self._store.setup()
         raw = await self._store.asearch((), limit=max(1, min(1000, int(limit))))
         items = [
@@ -584,6 +647,7 @@ class MemoryStore:
                 "updatedAt": item.updated_at,
             }
             for item in raw
+            if user_id is None or namespace_owned_by(item.namespace, user_id)
         ]
         items.sort(
             key=lambda entry: -int(entry["value"].get("updatedAt") or entry.get("updatedAt") or 0)
@@ -629,9 +693,14 @@ class MemoryStore:
             )
         return removed
 
-    async def stats(self) -> dict[str, Any]:
+    async def stats(self, *, user_id: str | None = None) -> dict[str, Any]:
         await self._store.setup()
-        items = await self._store.asearch((), limit=1000)
+        raw = await self._store.asearch((), limit=1000)
+        items = [
+            item
+            for item in raw
+            if user_id is None or namespace_owned_by(item.namespace, user_id)
+        ]
         namespaces: dict[str, int] = {}
         kinds: dict[str, int] = {}
         for item in items:
@@ -642,17 +711,22 @@ class MemoryStore:
         embedded = 0
         if self._embedder is not None:
             cursor = await self._connection.execute(
-                "SELECT COUNT(*) FROM memory_embeddings WHERE model = ?", (self._vector_model(),)
+                "SELECT namespace FROM memory_embeddings WHERE model = ?", (self._vector_model(),)
             )
-            row = await cursor.fetchone()
+            rows = await cursor.fetchall()
             await cursor.close()
-            embedded = int(row[0] or 0) if row else 0
-        profile = await self.get_profile()
+            embedded = sum(
+                1
+                for (label,) in rows
+                if user_id is None or namespace_owned_by(str(label).split("/"), user_id)
+            )
+        owner = user_id or DEFAULT_USER_ID
+        profile = await self.get_profile(owner)
         return {
             "total": len(items),
             "namespaces": namespaces,
             "kinds": kinds,
-            "enabled": await self.is_enabled(),
+            "enabled": await self.is_enabled(owner),
             "profile": {
                 "exists": bool(profile and profile.get("content")),
                 "source": profile.get("source") if profile else None,

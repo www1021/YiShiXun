@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from ..graphs.lesson_workflow import build_initial_state
+from ..identity import resolve_user_id
 from ..observability import observe_span
 from .models import LessonDraftRequest
 
@@ -28,7 +29,7 @@ def _sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-def _initial(payload: LessonDraftRequest) -> dict[str, Any]:
+def _initial(payload: LessonDraftRequest, user_id: str) -> dict[str, Any]:
     if payload.mode == "refine" and not isinstance(payload.currentDraft, dict):
         raise HTTPException(status_code=422, detail="refine 模式需要提供 currentDraft")
     return build_initial_state(
@@ -37,6 +38,7 @@ def _initial(payload: LessonDraftRequest) -> dict[str, Any]:
         quality_threshold=payload.qualityThreshold,
         mode=payload.mode,
         current_draft=payload.currentDraft,
+        user_id=user_id,
     )
 
 
@@ -100,7 +102,7 @@ async def lesson_draft(request: Request, payload: LessonDraftRequest) -> dict[st
         },
     ) as observation:
         started = time.perf_counter()
-        result = await graph.ainvoke(_initial(payload))
+        result = await graph.ainvoke(_initial(payload, resolve_user_id(request)))
         latency = round((time.perf_counter() - started) * 1000, 1)
         response = {
             "mode": result.get("mode") or "generate",
@@ -135,7 +137,7 @@ async def lesson_draft(request: Request, payload: LessonDraftRequest) -> dict[st
 async def lesson_draft_stream(request: Request, payload: LessonDraftRequest) -> StreamingResponse:
     graph = _graph(request)
     llm = getattr(request.app.state, "lesson_llm", None)
-    initial = _initial(payload)
+    initial = _initial(payload, resolve_user_id(request))
 
     async def event_stream() -> AsyncIterator[str]:
         merged = dict(initial)

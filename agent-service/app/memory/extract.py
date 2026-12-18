@@ -206,7 +206,11 @@ _QUALITY_MEMORY: dict[str, tuple[str, float]] = {
 
 
 def memory_candidates_from_reactions(
-    *, session_id: str, topic: str, reactions: list[dict[str, Any]]
+    *,
+    session_id: str,
+    topic: str,
+    reactions: list[dict[str, Any]],
+    user_id: str = "default",
 ) -> list[dict[str, Any]]:
     """从一轮课堂学生反应中确定性抽取长期表现记忆（不调用 LLM，零 token 成本）。"""
     candidates: list[dict[str, Any]] = []
@@ -222,7 +226,7 @@ def memory_candidates_from_reactions(
             continue
         candidates.append(
             {
-                "namespace": ["student_type", student_type],
+                "namespace": ["student_type", user_id, student_type],
                 "text": f"《{topic or '课堂'}》{label}：{content}",
                 "kind": "performance",
                 "confidence": confidence,

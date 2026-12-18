@@ -1,4 +1,5 @@
 import { AgentServiceError, callAgentService, getAgentServiceUrl } from "./agentClient.js";
+import { getCurrentUserId } from "./requestContext.js";
 import type { LessonPlanDraft, LessonPlanInput, LessonPlanSection } from "./lessonPlanService.js";
 
 /**
@@ -409,7 +410,8 @@ export async function streamPythonLessonWorkflow(
       method: "POST",
       headers: {
         "content-type": "application/json",
-        accept: "text/event-stream"
+        accept: "text/event-stream",
+        "x-user-id": getCurrentUserId()
       },
       body: JSON.stringify(buildLessonRequestBody(input, options)),
       signal

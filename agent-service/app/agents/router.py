@@ -3,6 +3,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from ..graphs.classroom_thread import ClassroomAgentError, ClassroomAgentRuntime
+from ..identity import resolve_user_id
 from .models import ClassroomControlRequest, ClassroomSessionRequest, ClassroomTurnRequest
 
 router = APIRouter(prefix="/agent/classroom", tags=["classroom-agent"])
@@ -30,7 +31,7 @@ async def start_session(payload: ClassroomSessionRequest, request: Request) -> d
 @router.post("/turn")
 async def run_turn(payload: ClassroomTurnRequest, request: Request) -> dict[str, Any]:
     try:
-        return await _runtime(request).run_turn(payload)
+        return await _runtime(request).run_turn(payload, user_id=resolve_user_id(request))
     except ClassroomAgentError as error:
         raise _translate(error) from error
 

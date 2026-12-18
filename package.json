@@ -8,7 +8,7 @@
     "test:agent": "uv run --directory agent-service pytest -q",
     "rag:reindex": "uv run --directory agent-service python scripts/reindex_from_node.py",
     "test:knowledge": "tsx --test server/knowledgeService.test.ts",
-    "test:ai": "tsx --test server/agentClient.test.ts server/ai/gateway.test.ts server/ai/judge.test.ts server/ai/prompts.test.ts server/ai/toolLoop.test.ts server/ai/pythonRunTrace.test.ts server/classroom/classroomOrchestratorAgent.test.ts server/classroom/classroomControl.test.ts server/classroom/pythonClassroomRuntime.test.ts server/lessonWorkflowClient.test.ts server/mcp/classroomMcp.test.ts server/a2a/a2aClient.test.ts server/memory/userMemory.test.ts",
+    "test:ai": "tsx --test server/agentClient.test.ts server/ai/gateway.test.ts server/ai/judge.test.ts server/ai/prompts.test.ts server/ai/toolLoop.test.ts server/ai/pythonRunTrace.test.ts server/classroom/classroomOrchestratorAgent.test.ts server/classroom/classroomControl.test.ts server/classroom/pythonClassroomRuntime.test.ts server/lessonWorkflowClient.test.ts server/mcp/classroomMcp.test.ts server/a2a/a2aClient.test.ts server/memory/userMemory.test.ts server/requestContext.test.ts",
     "test": "npm run test:ai && npm run test:knowledge && npm run test:agent",
     "eval:judge": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/promptfooconfig.yaml --no-cache",
     "eval:orchestrator": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/promptfooconfig.orchestrator.yaml --no-cache",

@@ -46,7 +46,11 @@ import { Sidebar } from "./components/Sidebar";
 import { ClassroomTrainingPage } from "./features/classroom/ClassroomTrainingPage";
 import { MemoryCenter } from "./features/memory/MemoryCenter";
 import { AgentRunsPage } from "./features/diagnostics/AgentRunsPage";
+import { ensureAnonymousUserId } from "./userIdentity";
 import "./styles.css";
+
+// 在任何 /api 请求发出之前确保匿名用户 cookie 已写入，供 BFF 隔离记忆与画像。
+ensureAnonymousUserId();
 
 type Attachment = {
   id: string;

@@ -35,7 +35,7 @@ async def test_memory_router_end_to_end(tmp_path):
         remembered = await client.post(
             "/agent/memory/remember",
             json={
-                "namespace": ["teacher", "default"],
+                "namespace": ["user", "default"],
                 "text": "教师偏好：提问后等待三秒再点名",
                 "kind": "preference",
                 "confidence": 0.8,
@@ -47,7 +47,7 @@ async def test_memory_router_end_to_end(tmp_path):
         extracted = await client.post(
             "/agent/memory/extract",
             json={
-                "namespace": ["teacher", "default"],
+                "namespace": ["user", "default"],
                 "text": "这节课教师提问后都会停顿几秒，再请学生回答。",
             },
         )
@@ -59,7 +59,7 @@ async def test_memory_router_end_to_end(tmp_path):
 
         searched = await client.post(
             "/agent/memory/search",
-            json={"namespace": ["teacher", "default"], "query": "提问 点名", "limit": 5},
+            json={"namespace": ["user", "default"], "query": "提问 点名", "limit": 5},
         )
         assert searched.status_code == 200
         items = searched.json()["items"]
@@ -67,7 +67,7 @@ async def test_memory_router_end_to_end(tmp_path):
         assert all(item["score"] > 0 for item in items)
 
         listed = await client.get(
-            "/agent/memory/items", params={"namespace": ["teacher", "default"]}
+            "/agent/memory/items", params={"namespace": ["user", "default"]}
         )
         assert listed.status_code == 200
         assert len(listed.json()["items"]) == 2
@@ -81,22 +81,22 @@ async def test_memory_router_end_to_end(tmp_path):
         assert all_items.status_code == 200
         listed_all = all_items.json()["items"]
         assert len(listed_all) == 2
-        assert {item["namespace"][0] for item in listed_all} == {"teacher"}
+        assert {item["namespace"][0] for item in listed_all} == {"user"}
 
         all_items = await client.get("/agent/memory/all")
         assert all_items.status_code == 200
         listed_all = all_items.json()["items"]
         assert len(listed_all) == 2
-        assert {item["namespace"][0] for item in listed_all} == {"teacher"}
+        assert {item["namespace"][0] for item in listed_all} == {"user"}
 
         key = items[0]["key"]
         deleted = await client.delete(
-            f"/agent/memory/items/{key}", params={"namespace": ["teacher", "default"]}
+            f"/agent/memory/items/{key}", params={"namespace": ["user", "default"]}
         )
         assert deleted.status_code == 200 and deleted.json()["deleted"] is True
 
         cleared = await client.delete(
-            "/agent/memory/namespaces", params={"namespace": ["teacher", "default"]}
+            "/agent/memory/namespaces", params={"namespace": ["user", "default"]}
         )
         assert cleared.status_code == 200
         assert cleared.json()["removed"] == 1
@@ -210,4 +210,70 @@ async def test_memory_router_settings_ingest_profile_and_update(tmp_path):
         emptied = await client.post("/agent/memory/profile/refresh", json={"force": True})
         assert emptied.json()["source"] == "empty"
         assert emptied.json()["content"] == ""
+    await store.close()
+
+
+async def test_memory_router_isolates_users_by_header(tmp_path):
+    store = await MemoryStore.create(tmp_path / "memory.db", min_confidence=0.55)
+    app = FastAPI()
+    app.state.memory = store
+    app.state.memory_llm = StubLlm()
+    app.include_router(router)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        a = {"x-user-id": "u_a"}
+        b = {"x-user-id": "u_b"}
+
+        # A 的显式记住默认落到自己的命名空间 user/u_a
+        saved = await client.post(
+            "/agent/memory/ingest", headers=a, json={"text": "记住：我偏好情境导入"}
+        )
+        assert saved.status_code == 200 and saved.json()["stored"] == 1
+
+        # B 看不到 A 的记忆、统计与画像，开关也互相独立
+        assert (await client.get("/agent/memory/all", headers=b)).json()["items"] == []
+        assert (await client.get("/agent/memory/stats", headers=b)).json()["total"] == 0
+        assert (await client.get("/agent/memory/profile", headers=b)).json()["content"] == ""
+        await client.put("/agent/memory/settings", headers=a, json={"enabled": False})
+        assert (await client.get("/agent/memory/settings", headers=a)).json()["enabled"] is False
+        assert (await client.get("/agent/memory/settings", headers=b)).json()["enabled"] is True
+        await client.put("/agent/memory/settings", headers=a, json={"enabled": True})
+
+        # B 跨用户搜索 / 写入 / 删除 A 的命名空间 → 403
+        search = await client.post(
+            "/agent/memory/search",
+            headers=b,
+            json={"namespace": ["user", "u_a"], "query": "情境导入"},
+        )
+        assert search.status_code == 403
+        remember = await client.post(
+            "/agent/memory/remember",
+            headers=b,
+            json={"namespace": ["user", "u_a"], "text": "越权写入"},
+        )
+        assert remember.status_code == 403
+        deleted = await client.delete(
+            "/agent/memory/items/whatever",
+            headers=b,
+            params=[("namespace", "user"), ("namespace", "u_a")],
+        )
+        assert deleted.status_code == 403
+        cleared = await client.delete(
+            "/agent/memory/namespaces",
+            headers=b,
+            params=[("namespace", "user"), ("namespace", "u_a")],
+        )
+        assert cleared.status_code == 403
+
+        # B 自己的画像独立保存，不影响 A
+        await client.put("/agent/memory/profile", headers=b, json={"content": "- B 的画像"})
+        assert (await client.get("/agent/memory/profile", headers=b)).json()["content"] == "- B 的画像"
+        a_profile = await client.get("/agent/memory/profile", headers=a)
+        assert a_profile.json()["source"] == "derived"
+        assert "情境导入" in a_profile.json()["content"]
+
+        # 列表各自只看到自己的记忆
+        a_items = (await client.get("/agent/memory/all", headers=a)).json()["items"]
+        assert len(a_items) == 1 and a_items[0]["namespace"] == ["user", "u_a"]
+        assert (await client.get("/agent/memory/all", headers=b)).json()["items"] == []
     await store.close()

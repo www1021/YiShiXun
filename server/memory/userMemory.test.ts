@@ -4,8 +4,10 @@ import {
   attachMemoryContextToMessages,
   formatMemoryContext,
   memoryKindLabel,
-  mergeMemoryRefs
+  mergeMemoryRefs,
+  userMemoryNamespace
 } from "./userMemory.js";
+import { runWithUserId } from "../requestContext.js";
 import type { ChatMessage } from "../ai/types.js";
 
 test("formatMemoryContext renders profile and items, empty when both empty", () => {
@@ -69,4 +71,10 @@ test("mergeMemoryRefs dedupes by text and keeps first occurrence", () => {
   assert.equal(memoryKindLabel("preference"), "教学偏好");
   assert.equal(memoryKindLabel("fact"), "个人信息");
   assert.equal(memoryKindLabel(undefined), "备注");
+});
+
+test("userMemoryNamespace follows the current request user", () => {
+  assert.deepEqual(userMemoryNamespace(), ["user", "default"]);
+  const namespaced = runWithUserId("u_abc123", () => userMemoryNamespace());
+  assert.deepEqual(namespaced, ["user", "u_abc123"]);
 });

@@ -52,6 +52,12 @@ import {
   type UserMemoryRef
 } from "./memory/userMemory.js";
 import {
+  getCurrentUserId,
+  resolveUserIdFromHeaders,
+  runWithUserId,
+  userContextMiddleware
+} from "./requestContext.js";
+import {
   ClassroomService,
   ClassroomServiceError
 } from "./classroom/classroomService.js";
@@ -447,6 +453,7 @@ const supportedImageTypes = new Map([
 const supportedTextExtensions = new Set(["txt", "md", "csv", "json"]);
 
 app.use(express.json({ limit: "1mb" }));
+app.use(userContextMiddleware);
 
 async function searchKnowledge(options: {
   query: string;
@@ -522,6 +529,25 @@ function parseMemoryNamespace(raw: unknown): string[] {
     .flatMap((item) => (typeof item === "string" ? item.split("/") : []))
     .map((label) => label.trim())
     .filter(Boolean);
+}
+
+/**
+ * 命名空间是否属于当前匿名用户：
+ * - 用户记忆：["user", <userId>]
+ * - 学生表现记忆：["student_type", <userId>, <studentType>]（兼容 default 用户的旧两段式）
+ */
+function isOwnedMemoryNamespace(namespace: string[]): boolean {
+  const userId = getCurrentUserId();
+  if (namespace[0] === "user") {
+    return namespace.length === 2 && namespace[1] === userId;
+  }
+  if (namespace[0] === "student_type") {
+    if (namespace.length === 3) {
+      return namespace[1] === userId;
+    }
+    return userId === "default" && namespace.length === 2;
+  }
+  return false;
 }
 
 function memoryNamespaceQuery(namespace: string[]): string {
@@ -683,6 +709,10 @@ app.patch("/api/memory/items/:key", async (request, response) => {
     response.status(400).json({ message: "缺少记忆命名空间。" });
     return;
   }
+  if (!isOwnedMemoryNamespace(namespace)) {
+    response.status(403).json({ message: "无权操作其他用户的记忆。" });
+    return;
+  }
   const text = typeof request.body?.text === "string" ? request.body.text.trim() : undefined;
   const kind = typeof request.body?.kind === "string" ? request.body.kind.trim() : undefined;
   if (text !== undefined && text.length < 4) {
@@ -773,6 +803,10 @@ app.delete("/api/memory/items/:key", async (request, response) => {
     response.status(400).json({ message: "缺少记忆命名空间。" });
     return;
   }
+  if (!isOwnedMemoryNamespace(namespace)) {
+    response.status(403).json({ message: "无权操作其他用户的记忆。" });
+    return;
+  }
   try {
     const result = await callAgentService<{ deleted?: boolean }>(
       `/agent/memory/items/${encodeURIComponent(request.params.key)}?${memoryNamespaceQuery(namespace)}`,
@@ -795,6 +829,10 @@ app.delete("/api/memory", async (request, response) => {
   const namespace = parseMemoryNamespace(request.query.namespace);
   try {
     if (namespace.length) {
+      if (!isOwnedMemoryNamespace(namespace)) {
+        response.status(403).json({ message: "无权操作其他用户的记忆。" });
+        return;
+      }
       const result = await callAgentService<{ removed?: number }>(
         `/agent/memory/namespaces?${memoryNamespaceQuery(namespace)}`,
         { method: "DELETE", timeoutMs: 8000 }
@@ -2443,7 +2481,8 @@ const speakRealtimeServer = new WebSocketServer({
   path: "/api/speak-training/realtime"
 });
 
-speakRealtimeServer.on("connection", (socket) => {
+speakRealtimeServer.on("connection", (socket, request) => {
+  const { userId: realtimeUserId } = resolveUserIdFromHeaders(request.headers);
   let session = speakTrainingSessions.getOrCreate();
   let knowledgeBaseIds: string[] = [];
   let lastCitations: StoredCitation[] = [];
@@ -2613,11 +2652,12 @@ speakRealtimeServer.on("connection", (socket) => {
 
   sendSpeakRealtimeEvent(socket, { type: "session", session });
 
-  socket.on("message", async (rawMessage) => {
-    try {
-      const event = JSON.parse(String(rawMessage)) as SpeakRealtimeClientEvent & {
-        knowledgeBaseIds?: unknown;
-      };
+  socket.on("message", (rawMessage) => {
+    void runWithUserId(realtimeUserId, async () => {
+      try {
+        const event = JSON.parse(String(rawMessage)) as SpeakRealtimeClientEvent & {
+          knowledgeBaseIds?: unknown;
+        };
 
       if (event.type === "start") {
         session = speakTrainingSessions.getOrCreate(
@@ -2746,12 +2786,13 @@ speakRealtimeServer.on("connection", (socket) => {
         });
         socket.close(1000, "finished");
       }
-    } catch (error) {
-      sendSpeakRealtimeEvent(socket, {
-        type: "error",
-        message: error instanceof Error ? error.message : "实时说课事件处理失败。"
-      });
-    }
+      } catch (error) {
+        sendSpeakRealtimeEvent(socket, {
+          type: "error",
+          message: error instanceof Error ? error.message : "实时说课事件处理失败。"
+        });
+      }
+    });
   });
 
   socket.on("close", () => {

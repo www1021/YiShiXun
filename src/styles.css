@@ -13101,3 +13101,49 @@ button {
   margin: 8px 0 0;
   color: #a54a4a;
 }
+
+.team-stream-log {
+  list-style: none;
+  margin: 9px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px dashed rgba(118, 96, 168, 0.22);
+  display: grid;
+  gap: 5px;
+}
+
+.team-stream-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #6b5f8c;
+}
+
+.team-stream-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: #c3b6de;
+}
+
+.team-stream-completed .team-stream-dot {
+  background: #3f9c76;
+}
+
+.team-stream-failed .team-stream-dot {
+  background: #d05d5d;
+}
+
+.team-stream-name {
+  flex: 0 0 auto;
+  font-weight: 650;
+  color: #4c3f70;
+}
+
+.team-stream-text {
+  min-width: 0;
+  color: #6b5f8c;
+}

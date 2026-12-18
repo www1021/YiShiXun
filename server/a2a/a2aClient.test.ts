@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import {
   buildLessonReviewMessage,
+  explainTeamTrigger,
   extractLessonReview,
   fetchAgentCard,
   runA2aTeam,
@@ -217,7 +218,7 @@ test("shouldUseTeamCollaboration: 简单问答不触发，复杂教学问题触�
 });
 
 test("runA2aTeam: 非阻塞提交、轮询进度并解析聚合 artifact", async () => {
-  const progress: Array<{ state: string; skills: string[] }> = [];
+  const progress: Array<{ state: string; skills: string[]; streamCount: number }> = [];
   let taskGets = 0;
   await withServer(
     (_req, res, body) => {
@@ -262,6 +263,12 @@ test("runA2aTeam: 非阻塞提交、轮询进度并解析聚合 artifact", async
                       { skill: "resource_scout", state: "completed" }
                     ]
                   : [{ skill: "student_analyst", state: "working" }],
+                streamLog: done
+                  ? [
+                      { skill: "student_analyst", phase: "start", text: "开始学情分析" },
+                      { skill: "student_analyst", phase: "completed", text: "六年级" }
+                    ]
+                  : [{ skill: "student_analyst", phase: "start", text: "开始学情分析" }],
                 trace: [{ node: "subagent.student_analyst", ok: true, latencyMs: 12 }]
               },
               artifacts: done
@@ -293,7 +300,8 @@ test("runA2aTeam: 非阻塞提交、轮询进度并解析聚合 artifact", async
           onProgress(event) {
             progress.push({
               state: event.state,
-              skills: event.subtasks.map((item) => item.skill || "")
+              skills: event.subtasks.map((item) => item.skill || ""),
+              streamCount: event.streamLog.length
             });
           }
         }
@@ -303,8 +311,44 @@ test("runA2aTeam: 非阻塞提交、轮询进度并解析聚合 artifact", async
       assert.match(result.context, /六年级/);
       assert.equal(result.subagents.student_analyst?.source, "llm");
       assert.equal(result.trace.length, 1);
+      assert.equal(result.streamLog.length, 2);
       assert.ok(progress.length >= 2);
       assert.equal(progress.at(-1)?.skills.length, 3);
+      assert.equal(progress[0]?.streamCount, 1);
+      assert.equal(progress.at(-1)?.streamCount, 2);
     }
   );
+});
+
+test("explainTeamTrigger: 判定命中规则与信号可解释", () => {
+  delete process.env.AGENT_A2A_CHAT_TEAM_ENABLED;
+
+  const explicit = explainTeamTrigger("让几个老师一起看看这个教案");
+  assert.equal(explicit.triggered, true);
+  assert.equal(explicit.rule, "explicit");
+  assert.equal(explicit.signals.explicit, true);
+
+  const tooShort = explainTeamTrigger("你好");
+  assert.equal(tooShort.triggered, false);
+  assert.equal(tooShort.rule, "too_short");
+
+  const noHint = explainTeamTrigger("请分析一下这首诗表达了什么情感");
+  assert.equal(noHint.triggered, false);
+  assert.equal(noHint.rule, "no_teaching_hint");
+
+  const memory = explainTeamTrigger("帮我记一下，以后备课都要先看课标");
+  assert.equal(memory.triggered, false);
+  assert.equal(memory.rule, "memory_instruction");
+
+  const deep = explainTeamTrigger("帮我写一份《分数的意义》的教案");
+  assert.equal(deep.triggered, true);
+  assert.equal(deep.rule, "teaching_deep_question");
+  assert.equal(deep.signals.teachingHint, true);
+  assert.equal(deep.signals.deepQuestion, true);
+
+  process.env.AGENT_A2A_CHAT_TEAM_ENABLED = "0";
+  const disabled = explainTeamTrigger("帮我设计一份完整的语文教学设计");
+  assert.equal(disabled.triggered, false);
+  assert.equal(disabled.rule, "disabled");
+  delete process.env.AGENT_A2A_CHAT_TEAM_ENABLED;
 });

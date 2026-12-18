@@ -135,6 +135,11 @@ async def test_team_subagents_run_in_parallel_and_aggregate():
     assert "课标.md" in data["context"]
     assert data["subagents"]["resource_scout"]["source"] == "retrieval"
     assert len(task["metadata"]["trace"]) == 3
+    # 流式进展：每个子智能体各写 start + completed 两条，共 6 条，供 BFF 增量推送。
+    stream_log = task["metadata"]["streamLog"]
+    assert len(stream_log) == 6
+    assert {entry["phase"] for entry in stream_log} == {"start", "completed"}
+    assert all(entry.get("text") for entry in stream_log)
 
 
 async def test_team_falls_back_to_rules_when_llm_unavailable():

@@ -132,27 +132,85 @@ const TEACHING_HINTS = [
  * 2) 同时包含教学线索词与「设计/怎么/如何/为什么/分析/建议」等深问句；
  * 3) 长问题（>=60 字）且含教学线索词。
  * 阈值可用环境变量覆盖，便于按本地模型速度调优。
+ *
+ * explainTeamTrigger 返回结构化判定（命中规则 + 各项信号），供运行期记录与误触发率评测；
+ * shouldUseTeamCollaboration 是其布尔薄包装，保持既有调用与测试兼容。
  */
-export function shouldUseTeamCollaboration(text: string): boolean {
-  if (process.env.AGENT_A2A_CHAT_TEAM_ENABLED === "0") {
-    return false;
-  }
+export type TeamTriggerRule =
+  | "disabled"
+  | "too_short"
+  | "memory_instruction"
+  | "explicit"
+  | "no_teaching_hint"
+  | "teaching_deep_question"
+  | "long_teaching"
+  | "shallow_question";
+
+export type TeamTriggerDecision = {
+  triggered: boolean;
+  rule: TeamTriggerRule;
+  signals: {
+    length: number;
+    explicit: boolean;
+    teachingHint: boolean;
+    deepQuestion: boolean;
+    minChars: number;
+    lengthOverThreshold: boolean;
+    memoryInstruction: boolean;
+  };
+};
+
+export function explainTeamTrigger(text: string): TeamTriggerDecision {
   const value = (text || "").trim();
+  const minCharsRaw = Number(process.env.AGENT_A2A_CHAT_TEAM_MIN_CHARS || 60);
+  const minChars = Number.isFinite(minCharsRaw) ? minCharsRaw : 60;
+  const explicit = /多智能体|多个智能体|多个老师|协同|一起看看|集思广益/.test(value);
+  // 显式记忆指令（句首「记住/记一下…」）已有专用写入链路，不该再触发协同。
+  // 与 Python extract.py 的 _REMEMBER_RE 对齐，只认句首，避免误伤正常表述。
+  const memoryInstruction = /^\s*(?:请|麻烦)?\s*(?:你)?\s*(?:帮我|给我)?\s*(?:记住|记一下|记下|记牢)/.test(
+    value
+  );
+  const teachingHint = TEACHING_HINTS.some((hint) => value.includes(hint));
+  const deepQuestion = /设计|怎么写|写一份|写一个|帮我|怎么|如何|为什么|分析|建议|改进|评价|优化|对比|备一/.test(
+    value
+  );
+  const lengthOverThreshold = value.length >= minChars;
+  const signals = {
+    length: value.length,
+    explicit,
+    teachingHint,
+    deepQuestion,
+    minChars,
+    lengthOverThreshold,
+    memoryInstruction
+  };
+
+  if (process.env.AGENT_A2A_CHAT_TEAM_ENABLED === "0") {
+    return { triggered: false, rule: "disabled", signals };
+  }
   if (value.length < 12) {
-    return false;
+    return { triggered: false, rule: "too_short", signals };
   }
-  if (/多智能体|多个智能体|多个老师|协同|一起看看|集思广益/.test(value)) {
-    return true;
+  if (memoryInstruction) {
+    return { triggered: false, rule: "memory_instruction", signals };
   }
-  const hasTeachingHint = TEACHING_HINTS.some((hint) => value.includes(hint));
-  if (!hasTeachingHint) {
-    return false;
+  if (explicit) {
+    return { triggered: true, rule: "explicit", signals };
   }
-  if (/设计|怎么写|写一份|写一个|帮我|怎么|如何|为什么|分析|建议|改进|评价|优化|对比|备一/.test(value)) {
-    return true;
+  if (!teachingHint) {
+    return { triggered: false, rule: "no_teaching_hint", signals };
   }
-  const minChars = Number(process.env.AGENT_A2A_CHAT_TEAM_MIN_CHARS || 60);
-  return value.length >= (Number.isFinite(minChars) ? minChars : 60);
+  if (deepQuestion) {
+    return { triggered: true, rule: "teaching_deep_question", signals };
+  }
+  if (lengthOverThreshold) {
+    return { triggered: true, rule: "long_teaching", signals };
+  }
+  return { triggered: false, rule: "shallow_question", signals };
+}
+
+export function shouldUseTeamCollaboration(text: string): boolean {
+  return explainTeamTrigger(text).triggered;
 }
 
 export type A2aSubtask = {
@@ -165,6 +223,15 @@ export type A2aSubtask = {
   data?: Record<string, unknown>;
 };
 
+/** 子智能体的流式进展条目：开始 / 完成 / 失败各一条，随轮询增量推送。 */
+export type A2aStreamLogItem = {
+  skill?: string;
+  name?: string;
+  phase?: "start" | "completed" | "failed" | string;
+  text?: string;
+  timestamp?: string;
+};
+
 export type A2aTeamResult = {
   taskId: string;
   state: string;
@@ -172,6 +239,7 @@ export type A2aTeamResult = {
   context: string;
   subagents: Record<string, Record<string, unknown>>;
   subtasks: A2aSubtask[];
+  streamLog: A2aStreamLogItem[];
   trace: A2aTraceStep[];
   latencyMs: number;
 };
@@ -210,6 +278,7 @@ export async function runA2aTeam(
       taskId: string;
       state: string;
       subtasks: A2aSubtask[];
+      streamLog: A2aStreamLogItem[];
     }) => void | Promise<void>;
   } = {}
 ): Promise<A2aTeamResult> {
@@ -236,13 +305,20 @@ export async function runA2aTeam(
     const subtasks = Array.isArray(metadata.subtasks)
       ? (metadata.subtasks as A2aSubtask[])
       : [];
-    const signature = subtasks.map((item) => `${item.skill}:${item.state}`).join("|");
+    const streamLog = Array.isArray(metadata.streamLog)
+      ? (metadata.streamLog as A2aStreamLogItem[])
+      : [];
+    // 签名纳入 streamLog 条数：子任务「开始」也会写一条文字，需即时推送给前端。
+    const signature =
+      subtasks.map((item) => `${item.skill}:${item.state}`).join("|") +
+      `#${streamLog.length}`;
     if (signature !== lastSignature) {
       lastSignature = signature;
       await options.onProgress?.({
         taskId,
         state: task.status?.state || "unknown",
-        subtasks
+        subtasks,
+        streamLog
       });
     }
     const state = task.status?.state;
@@ -272,6 +348,9 @@ export async function runA2aTeam(
     context,
     subagents,
     subtasks: Array.isArray(metadata.subtasks) ? (metadata.subtasks as A2aSubtask[]) : [],
+    streamLog: Array.isArray(metadata.streamLog)
+      ? (metadata.streamLog as A2aStreamLogItem[])
+      : [],
     trace: Array.isArray(metadata.trace) ? (metadata.trace as A2aTraceStep[]) : [],
     latencyMs: Date.now() - startedAt
   };

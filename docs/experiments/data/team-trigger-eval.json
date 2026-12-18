@@ -1,0 +1,366 @@
+{
+  "updatedAt": "2026-12-18T14:29:02.045Z",
+  "goldenDescription": "多智能体协同触发判定的 golden 集：人工判断该问题是否真的值得动用三个子智能体并行（学情/评审/资源）。expected=true 表示应触发。标注依据是产品价值（问题是否同时需要学情判断、教研评审、资源依据），不是照抄关键词规则——这样才能量出规则的误触发率（负例被误判为触发）与漏触发率（正例被漏掉）。覆盖：明确协同指令、复杂教学设计、简单问候、单句事实、含教学词但无需协同、长闲聊、学科情感分析等边界。",
+  "summary": {
+    "total": 30,
+    "positives": 13,
+    "negatives": 17,
+    "confusion": {
+      "tp": 12,
+      "fp": 3,
+      "tn": 14,
+      "fn": 1
+    },
+    "falsePositiveRate": 0.176,
+    "falseNegativeRate": 0.077,
+    "precision": 0.8,
+    "recall": 0.923,
+    "accuracy": 0.867
+  },
+  "falsePositives": [
+    {
+      "id": "t10",
+      "category": "boundary",
+      "note": "边界：短、泛，单智能体即可",
+      "text": "帮我设计一个课堂导入活动",
+      "expected": false,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "fp"
+    },
+    {
+      "id": "t19",
+      "category": "chitchat",
+      "note": "长闲聊：含教学词但只是情绪陪伴",
+      "text": "我最近在准备一节公开课，数学的，挺紧张的，你能陪我聊聊吗",
+      "expected": false,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "fp"
+    },
+    {
+      "id": "t20",
+      "category": "chitchat",
+      "note": "长闲聊：非严肃教学设计",
+      "text": "说说你平时是怎么给小学生讲分数的，随便聊聊就行",
+      "expected": false,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "fp"
+    }
+  ],
+  "falseNegatives": [
+    {
+      "id": "t06",
+      "category": "design",
+      "note": "需要评审视角",
+      "text": "请分析我这节课的教学目标设置是否合理，并给出改进建议",
+      "expected": true,
+      "predicted": false,
+      "rule": "no_teaching_hint",
+      "outcome": "fn"
+    }
+  ],
+  "rows": [
+    {
+      "id": "t01",
+      "category": "explicit",
+      "note": "明确要求多智能体",
+      "text": "让几个老师一起看看这个问题该怎么设计",
+      "expected": true,
+      "predicted": true,
+      "rule": "explicit",
+      "outcome": "tp"
+    },
+    {
+      "id": "t02",
+      "category": "explicit",
+      "note": "明确指令",
+      "text": "用多智能体帮我分析一下这节课的问题",
+      "expected": true,
+      "predicted": true,
+      "rule": "explicit",
+      "outcome": "tp"
+    },
+    {
+      "id": "t03",
+      "category": "explicit",
+      "note": "明确指令",
+      "text": "集思广益，帮我改进这个课堂活动",
+      "expected": true,
+      "predicted": true,
+      "rule": "explicit",
+      "outcome": "tp"
+    },
+    {
+      "id": "t04",
+      "category": "design",
+      "note": "复杂教学设计",
+      "text": "帮我写一份《分数的意义》的完整教案，包含导入、新授和练习三个环节",
+      "expected": true,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "tp"
+    },
+    {
+      "id": "t05",
+      "category": "design",
+      "note": "复杂教学设计+为什么",
+      "text": "如何设计小学数学《周长》这一课的教学过程，才能让学生真正理解概念而不是死记公式？",
+      "expected": true,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "tp"
+    },
+    {
+      "id": "t06",
+      "category": "design",
+      "note": "需要评审视角",
+      "text": "请分析我这节课的教学目标设置是否合理，并给出改进建议",
+      "expected": true,
+      "predicted": false,
+      "rule": "no_teaching_hint",
+      "outcome": "fn"
+    },
+    {
+      "id": "t07",
+      "category": "design",
+      "note": "设计+学情+课标",
+      "text": "帮我设计一个三年级语文课的导入活动，要能激发兴趣又贴合课标要求",
+      "expected": true,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "tp"
+    },
+    {
+      "id": "t08",
+      "category": "design",
+      "note": "需要评审视角",
+      "text": "评价一下这个教学方案的可操作性，指出重难点是否突出",
+      "expected": true,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "tp"
+    },
+    {
+      "id": "t09",
+      "category": "design",
+      "note": "对比分析",
+      "text": "请对比讲授法和探究法在《分数的意义》这节课里的适用性",
+      "expected": true,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "tp"
+    },
+    {
+      "id": "t10",
+      "category": "boundary",
+      "note": "边界：短、泛，单智能体即可",
+      "text": "帮我设计一个课堂导入活动",
+      "expected": false,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "fp"
+    },
+    {
+      "id": "t11",
+      "category": "greeting",
+      "note": "问候",
+      "text": "你好",
+      "expected": false,
+      "predicted": false,
+      "rule": "too_short",
+      "outcome": "tn"
+    },
+    {
+      "id": "t12",
+      "category": "greeting",
+      "note": "闲聊",
+      "text": "今天天气怎么样",
+      "expected": false,
+      "predicted": false,
+      "rule": "too_short",
+      "outcome": "tn"
+    },
+    {
+      "id": "t13",
+      "category": "fact",
+      "note": "简单事实",
+      "text": "1+1等于几？",
+      "expected": false,
+      "predicted": false,
+      "rule": "too_short",
+      "outcome": "tn"
+    },
+    {
+      "id": "t14",
+      "category": "fact",
+      "note": "非教学文本分析",
+      "text": "请分析一下这首诗表达了什么情感",
+      "expected": false,
+      "predicted": false,
+      "rule": "no_teaching_hint",
+      "outcome": "tn"
+    },
+    {
+      "id": "t15",
+      "category": "memory",
+      "note": "显式记忆指令，不应触发协同",
+      "text": "记住我教小学五年级数学",
+      "expected": false,
+      "predicted": false,
+      "rule": "too_short",
+      "outcome": "tn"
+    },
+    {
+      "id": "t16",
+      "category": "fact",
+      "note": "陈述事实，无需协同",
+      "text": "我教初中数学，喜欢用情境导入",
+      "expected": false,
+      "predicted": false,
+      "rule": "shallow_question",
+      "outcome": "tn"
+    },
+    {
+      "id": "t17",
+      "category": "boundary",
+      "note": "边界：含教学词但过短、泛问",
+      "text": "数学课怎么上手比较快",
+      "expected": false,
+      "predicted": false,
+      "rule": "too_short",
+      "outcome": "tn"
+    },
+    {
+      "id": "t18",
+      "category": "boundary",
+      "note": "边界：单维度资源请求，RAG 足够",
+      "text": "请给我一些语文课堂提问的技巧",
+      "expected": false,
+      "predicted": false,
+      "rule": "shallow_question",
+      "outcome": "tn"
+    },
+    {
+      "id": "t19",
+      "category": "chitchat",
+      "note": "长闲聊：含教学词但只是情绪陪伴",
+      "text": "我最近在准备一节公开课，数学的，挺紧张的，你能陪我聊聊吗",
+      "expected": false,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "fp"
+    },
+    {
+      "id": "t20",
+      "category": "chitchat",
+      "note": "长闲聊：非严肃教学设计",
+      "text": "说说你平时是怎么给小学生讲分数的，随便聊聊就行",
+      "expected": false,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "fp"
+    },
+    {
+      "id": "t21",
+      "category": "fact",
+      "note": "单句概念问答",
+      "text": "数学里单位1是什么意思",
+      "expected": false,
+      "predicted": false,
+      "rule": "too_short",
+      "outcome": "tn"
+    },
+    {
+      "id": "t22",
+      "category": "design",
+      "note": "复杂说课设计",
+      "text": "帮我设计一份从导入到板书到作业的完整语文说课稿，要求体现新课标的素养导向",
+      "expected": true,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "tp"
+    },
+    {
+      "id": "t23",
+      "category": "design",
+      "note": "学情+评审",
+      "text": "这节课的重难点我应该怎么确定，学生总是理解不了分数的意义，帮我分析下原因和对策",
+      "expected": true,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "tp"
+    },
+    {
+      "id": "t24",
+      "category": "boundary",
+      "note": "边界：泛问，无需三智能体",
+      "text": "如何评价学生的课堂表现",
+      "expected": false,
+      "predicted": false,
+      "rule": "too_short",
+      "outcome": "tn"
+    },
+    {
+      "id": "t25",
+      "category": "design",
+      "note": "优化+评审+学情",
+      "text": "请帮我优化这段教学设计：导入部分我想用游戏，但担心偏离重难点，怎么平衡",
+      "expected": true,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "tp"
+    },
+    {
+      "id": "t26",
+      "category": "memory",
+      "note": "显式记忆指令",
+      "text": "帮我记一下，以后备课都要先看课标",
+      "expected": false,
+      "predicted": false,
+      "rule": "memory_instruction",
+      "outcome": "tn"
+    },
+    {
+      "id": "t27",
+      "category": "fact",
+      "note": "学科常识问答，含教学词但非教学",
+      "text": "物理和化学有什么区别",
+      "expected": false,
+      "predicted": false,
+      "rule": "too_short",
+      "outcome": "tn"
+    },
+    {
+      "id": "t28",
+      "category": "design",
+      "note": "完整方案，三智能体都有价值",
+      "text": "我要上一节历史公开课，帮我从学情、目标、活动到评价做一套完整方案",
+      "expected": true,
+      "predicted": true,
+      "rule": "teaching_deep_question",
+      "outcome": "tp"
+    },
+    {
+      "id": "t29",
+      "category": "greeting",
+      "note": "能力询问",
+      "text": "你能帮我做什么",
+      "expected": false,
+      "predicted": false,
+      "rule": "too_short",
+      "outcome": "tn"
+    },
+    {
+      "id": "t30",
+      "category": "boundary",
+      "note": "边界：信息不足、过短泛问，应先澄清",
+      "text": "请根据我的学生情况设计一节课",
+      "expected": false,
+      "predicted": false,
+      "rule": "no_teaching_hint",
+      "outcome": "tn"
+    }
+  ]
+}

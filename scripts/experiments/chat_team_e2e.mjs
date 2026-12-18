@@ -181,6 +181,7 @@ async function main() {
       LLM_TIMEOUT_MS: "90000",
       LLM_MAX_RETRIES: "0",
       LLM_USAGE_DB_PATH: path.join(dataDir, "llm-usage.db"),
+      TEAM_TRIGGER_DB_PATH: path.join(dataDir, "team-triggers.db"),
       AGENT_MEMORY_AUTO_EXTRACT_ENABLED: "0"
     }
   });
@@ -199,7 +200,10 @@ async function main() {
   );
   for (const event of team.agentEvents) {
     const skills = (event.data?.subtasks || []).map((item) => `${item.skill}:${item.state}`).join(" ");
-    console.log(`  [${event.atSeconds}s] ${event.data?.state || "—"} ${skills}`);
+    const streamCount = (event.data?.streamLog || []).length;
+    console.log(
+      `  [${event.atSeconds}s] ${event.data?.state || "—"} ${skills} · streamLog=${streamCount}`
+    );
   }
 
   const runs = await api("/api/ai/agent-runs?task=a2a.chat_team&limit=5");
@@ -209,6 +213,11 @@ async function main() {
     `[simple] 总=${simple.totalSeconds}s · agent_event=${simple.agentEvents.length} · 回答 ${simple.answerChars} 字`
   );
 
+  const triggerStats = await api("/api/ai/team-trigger-stats?limit=5");
+  console.log(
+    `[stats] 判定 ${triggerStats.stats?.total} 次 · 触发 ${triggerStats.stats?.triggered} · ` +
+      `规则分布 ${JSON.stringify(triggerStats.stats?.byRule || {})}`
+  );
   const finalEvents = team.agentEvents.filter((item) => item.data?.final);
   const firstProgress = team.agentEvents[0]?.data?.subtasks || [];
   const assert = (condition, message) => {
@@ -223,10 +232,33 @@ async function main() {
   );
   assert(finalEvents.length === 1, `final 事件应恰好 1 次：${finalEvents.length}`);
   assert(finalEvents[0]?.data?.state === "completed", "协同最终状态应为 completed");
+  // 流式输出：首个进度事件应带 3 条 start 文字，final 应带 6 条（3 start + 3 completed）。
+  const firstStream = team.agentEvents[0]?.data?.streamLog || [];
+  const finalStream = finalEvents[0]?.data?.streamLog || [];
+  assert(firstStream.length >= 3, `首个事件应含≥3条 start 文字：${firstStream.length}`);
+  assert(
+    firstStream.every((item) => item.phase === "start" && item.text),
+    "start 条目应带文字"
+  );
+  assert(finalStream.length === 6, `final 应含 6 条流进展：${finalStream.length}`);
+  assert(
+    finalStream.filter((item) => item.phase === "completed").length === 3,
+    "final 应含 3 条完成文字"
+  );
   assert(teamRun?.ok === true, "运行诊断缺少成功的 a2a.chat_team 记录");
   assert((teamRun?.trace || []).length >= 4, `运行记录轨迹不足：${teamRun?.trace?.length}`);
   assert(simple.agentEvents.length === 0, "简单问答不应触发多智能体协同");
-  console.log("断言全部通过：并行派发 / 单次 final / 运行记录 / 简单问题不触发");
+  // 可观测：两条对话都记录了判定（复杂触发 + 简单跳过），不存问题原文。
+  assert((triggerStats.stats?.total || 0) >= 2, `判定记录数不足：${triggerStats.stats?.total}`);
+  assert((triggerStats.stats?.triggered || 0) >= 1, "应记录到触发判定");
+  assert((triggerStats.stats?.skipped || 0) >= 1, "应记录到跳过判定");
+  assert(
+    (triggerStats.recent || []).every((item) => item.questionHash?.length === 16),
+    "判定记录应只存 hash，不存问题原文"
+  );
+  console.log(
+    "断言全部通过：并行派发 / 流式文字增量 / 单次 final / 运行记录 / 简单问题不触发 / 判定可观测"
+  );
 
   const output = {
     updatedAt: new Date().toISOString(),
@@ -237,6 +269,7 @@ async function main() {
     teamRun: teamRun
       ? { task: teamRun.task, ok: teamRun.ok, latencyMs: teamRun.latencyMs, steps: teamRun.trace?.length }
       : null,
+    triggerStats: triggerStats.stats,
     simple
   };
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });

@@ -21,6 +21,7 @@
     "eval:tool": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 promptfoo eval -c evals/promptfooconfig.tool.yaml --no-cache",
     "eval:user-memory": "uv run --directory agent-service python scripts/user_memory_eval.py && node scripts/experiments/user_memory_chat_ab.mjs",
     "eval:chat-team": "node scripts/experiments/chat_team_e2e.mjs",
+    "eval:team-trigger": "node scripts/experiments/team_trigger_eval.mjs",
     "profile:latency": "node scripts/experiments/latency_profile.mjs"
   },
   "dependencies": {

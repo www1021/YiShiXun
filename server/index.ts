@@ -19,14 +19,20 @@ import {
 import { hasConfiguredChatProvider, listChatProviders } from "./ai/gateway.js";
 import { getLlmUsageSummary } from "./ai/usageStore.js";
 import { listAgentRuns, recordAgentRun } from "./ai/agentRunStore.js";
+import {
+  getTeamTriggerStats,
+  listTeamTriggerDecisions,
+  recordTeamTriggerDecision,
+  updateTeamTriggerOutcome
+} from "./ai/teamTriggerStore.js";
 import { pythonTraceToAgentSteps } from "./ai/pythonRunTrace.js";
 import type { AgentTraceStep } from "./ai/toolLoop.js";
 import {
+  explainTeamTrigger,
   extractLessonReview,
   fetchAgentCard,
   runA2aTeam,
-  sendA2aLessonReview,
-  shouldUseTeamCollaboration
+  sendA2aLessonReview
 } from "./a2a/a2aClient.js";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
@@ -1163,6 +1169,19 @@ app.get("/api/ai/agent-runs", (request, response) => {
       limit: Number.isFinite(limit) && limit > 0 ? limit : 20,
       task
     })
+  });
+});
+
+// 多智能体触发判定的可观测指标 + 最近判定列表（不暴露问题原文）。
+// 注意：emptyOutcomeRate 只是「空产出率」代理指标，不是误触发率；
+// 真正的误触发率由 golden 标注集离线评测得到（见实验文档 07）。
+app.get("/api/ai/team-trigger-stats", (request, response) => {
+  const limit = Number(request.query.limit);
+  response.json({
+    stats: getTeamTriggerStats(),
+    recent: listTeamTriggerDecisions(
+      Number.isFinite(limit) && limit > 0 ? limit : 20
+    )
   });
 });
 
@@ -2354,10 +2373,13 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
         error?: string;
       }
     | undefined;
+  const decision = explainTeamTrigger(lastUserText);
   const useTeam =
     !isKnowledgeBaseOverview &&
     getAgentRuntimeMode() === "python" &&
-    shouldUseTeamCollaboration(lastUserText);
+    decision.triggered;
+  // 每次主对话都记录判定（含未触发），用于触发率/规则分布观测；不写问题原文。
+  const triggerRecordId = recordTeamTriggerDecision(lastUserText, decision);
   if (useTeam) {
     const teamStartedAt = Date.now();
     try {
@@ -2373,6 +2395,7 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
             writeSse(response, "agent_event", {
               taskId: event.taskId,
               state: event.state,
+              streamLog: event.streamLog,
               subtasks: event.subtasks.map((item) => ({
                 skill: item.skill,
                 name: item.name,
@@ -2425,11 +2448,19 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
         latencyMs: Date.now() - teamStartedAt,
         error: teamOk ? undefined : `A2A 协同任务状态 ${result.state}`
       });
+      updateTeamTriggerOutcome(triggerRecordId, {
+        teamState: result.state,
+        subagentsOk: result.subtasks.filter((item) => item.state === "completed").length,
+        subagentsTotal: result.subtasks.length,
+        contextChars: result.context.length,
+        latencyMs: Date.now() - teamStartedAt
+      });
       writeSse(response, "agent_event", {
         taskId: result.taskId,
         state: teamOk ? "completed" : "failed",
         final: true,
         context: result.context.slice(0, 600),
+        streamLog: result.streamLog,
         subtasks: result.subtasks.map((item) => ({
           skill: item.skill,
           name: item.name,

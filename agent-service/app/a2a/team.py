@@ -156,6 +156,9 @@ class TeamOrchestrator:
                     for skill_id in SUB_SKILL_IDS
                 ],
                 "stateTransitions": [{"state": "submitted", "timestamp": now}],
+                # 流式进展：每个子任务开始/完成时立即追加一条，BFF 轮询增量推送给前端，
+                # 让 20-30s 的等待期变成可见的逐条文字（不改变总时长，只改善体感）。
+                "streamLog": [],
             },
         }
         self.store.put(task)
@@ -173,12 +176,26 @@ class TeamOrchestrator:
         started = time.perf_counter()
         _set_state(task, "working")
         subtasks = task["metadata"]["subtasks"]
+        stream_log: list[dict[str, Any]] = task["metadata"]["streamLog"]
         trace: list[dict[str, Any]] = []
+
+        def push_stream(skill_id: str, phase: str, text: str) -> None:
+            stream_log.append(
+                {
+                    "skill": skill_id,
+                    "name": SUB_AGENT_META.get(skill_id, {}).get("name", skill_id),
+                    "phase": phase,
+                    "text": text[:160],
+                    "timestamp": _now_iso(),
+                }
+            )
 
         async def run_sub(sub: dict[str, Any]) -> None:
             sub_started = time.perf_counter()
             sub["state"] = "working"
             skill_id = str(sub["skill"])
+            role = SUB_AGENT_META.get(skill_id, {}).get("role", "")
+            push_stream(skill_id, "start", f"开始{role}")
             try:
                 result = await self._run_sub_agent(skill_id, question, user_id)
                 sub["state"] = "completed"
@@ -190,6 +207,11 @@ class TeamOrchestrator:
                 sub["summary"] = f"子智能体失败：{str(exc)[:120]}"
                 sub["data"] = {"error": str(exc)[:200]}
                 ok = False
+            push_stream(
+                skill_id,
+                "completed" if ok else "failed",
+                sub["summary"] if ok else sub["summary"][:160],
+            )
             latency_ms = round((time.perf_counter() - sub_started) * 1000, 1)
             sub["latencyMs"] = latency_ms
             trace.append(

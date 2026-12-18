@@ -83,6 +83,14 @@ type TeamSubtaskView = {
   latencyMs?: number;
 };
 
+type TeamStreamLogItem = {
+  skill?: string;
+  name?: string;
+  phase?: string;
+  text?: string;
+  timestamp?: string;
+};
+
 type TeamCollaborationView = {
   taskId?: string;
   state?: string;
@@ -91,6 +99,7 @@ type TeamCollaborationView = {
   message?: string;
   latencyMs?: number;
   subtasks?: TeamSubtaskView[];
+  streamLog?: TeamStreamLogItem[];
 };
 
 type ChatMessage = {
@@ -2352,6 +2361,22 @@ function Conversation({
                     </li>
                   ))}
                 </ul>
+                {message.team.streamLog?.length ? (
+                  <ul className="team-stream-log" aria-live="polite">
+                    {message.team.streamLog.map((item, index) => (
+                      <li
+                        className={`team-stream-item team-stream-${item.phase || "start"}`}
+                        key={`${item.skill || "agent"}-${item.phase || "start"}-${index}`}
+                      >
+                        <span className="team-stream-dot" aria-hidden="true" />
+                        <span className="team-stream-name">
+                          {item.name || SUB_AGENT_LABELS[item.skill || ""] || "子智能体"}
+                        </span>
+                        <span className="team-stream-text">{item.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 {message.team.state === "failed" && message.team.message ? (
                   <p className="team-error">{message.team.message}</p>
                 ) : null}

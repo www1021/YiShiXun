@@ -10,7 +10,14 @@ export function studentTypeLabel(type: string): string {
   return STUDENT_TYPE_LABELS[type] || type || "未知类型";
 }
 
+export function isUserMemoryNamespace(namespace: string[]): boolean {
+  return namespace[0] === "user";
+}
+
 export function memoryNamespaceLabel(namespace: string[]): string {
+  if (namespace[0] === "user") {
+    return "我的记忆";
+  }
   if (namespace[0] === "student_type" && namespace[1]) {
     return `${studentTypeLabel(namespace[1])}学生`;
   }
@@ -22,10 +29,27 @@ export function memoryKindLabel(kind?: string): string {
     case "performance":
       return "学生表现";
     case "preference":
-      return "教师偏好";
+      return "教学偏好";
+    case "fact":
+      return "个人信息";
     case "strategy":
       return "教学策略";
     default:
-      return "笔记";
+      return "备注";
+  }
+}
+
+export function memorySourceLabel(source?: string): string {
+  switch (source) {
+    case "manual":
+      return "手动添加";
+    case "explicit":
+      return "对话中说「记住」";
+    case "chat_extract":
+      return "对话中自动提炼";
+    case "agent":
+      return "智能体沉淀";
+    default:
+      return "";
   }
 }

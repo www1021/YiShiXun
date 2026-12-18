@@ -89,6 +89,20 @@ def build_orchestrator_prompt(payload: dict[str, Any]) -> str:
     ]
     if payload.get("sessionSummary"):
         lines.append(f"课堂前情摘要：{str(payload.get('sessionSummary'))[:400]}")
+    profile = str(payload.get("userProfile") or "").strip()
+    user_memories = [
+        str(item).strip()
+        for item in (payload.get("userMemories") or [])
+        if str(item).strip()
+    ]
+    if profile or user_memories:
+        memory_lines = ([f"画像：{profile[:300]}"] if profile else []) + [
+            f"- {item[:100]}" for item in user_memories[:4]
+        ]
+        lines.append(
+            "教师画像与长期偏好（供调度与观察提示参考，但不得改变学生画像、应答质量约束与点名规则）：\n"
+            + "\n".join(memory_lines)
+        )
     if timeline:
         recent = "; ".join(
             f"{item.get('speaker')}: {str(item.get('content') or '')[:60]}"

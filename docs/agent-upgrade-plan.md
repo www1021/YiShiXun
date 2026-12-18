@@ -122,6 +122,7 @@ YiShiXun/
 - **备课工作流（`lesson_workflow` 子图）**：`retrieve(课标/教材 RAG) → outline → draft → critic(六维评委) → 条件边：分数低于阈值且轮次<2 → revise → critic`；SSE 推进度；最终结果回写现有教案导出；promptfoo 对比「单次生成 vs 反思闭环」分数（诚实报告是否真有提升）。
 - **MCP Client**：Python 官方 `mcp` SDK 连接 Node `/mcp`，让 Agent 的工具调用走标准协议（展示解耦：工具在独立 MCP Server，Agent 换语言/框架也能用）；已默认接入第三方官方 Filesystem MCP（stdio，只读挂载示例教研资料目录），`AGENT_MCP_SERVERS` 可追加任意 stdio / HTTP MCP 服务器；`McpKnowledgeSource` 让课堂/教案 retrieve 节点按需读取 Filesystem 中的本地教研资料（零 LLM 成本、失败不阻塞），教案结果以「外部教研资料（MCP）」引用展示。
 - ✅ **A2A 最小 demo（已完成）**：`agent-service/app/a2a/` 把备课 critic 复用为「教研评审 Agent」，暴露 Agent Card（`/.well-known/agent-card.json`）与 JSON-RPC `POST /a2a`（`message/send` / `tasks/get` / `tasks/cancel`），支持 `submitted → working → completed | failed` 状态流转与 Artifact（结构化五维评审 + 可读报告）；Node BFF `POST /api/a2a/lesson-review` 作为 A2A 客户端调用并写入运行诊断（`a2a.lesson_review`），`npm run a2a:demo` 可直连演示。讲清「MCP 管工具、A2A 管 agent 间协作」；标注为协议演示，不在产品主链路中。
+- ✅ **豆包式用户长期记忆（已完成）**：对照豆包 / ChatGPT 的 saved memories + profile 设计，补上教师侧记忆：`user/default` 命名空间（`preference` / `fact` / `note`）、默认开启的开关（`memory_settings`）、用户画像摘要（`memory_profile`，LLM 整理 + 确定性回退 + 手动编辑不被自动覆盖）；写入三条路径（显式「记住…」确定性正则 / 主对话结束后后台 7B 抽取 / 记忆页手动新增编辑），读取注入四条链路（主对话、教案 draft+critic、虚拟课堂 orchestrator、说课追问与答辩点评），每条链路回传引用的记忆供前端轻提示；记忆页支持开关、画像编辑与重新生成、新增、编辑、单条删除、按组/全部清空、来源与引用次数展示。设计边界：教案/课堂/说课只读不写，避免把学生表现或模型输出写回用户画像；关闭开关后不新增不召回、已有数据保留。
 
 ### M4 评测、可观测、文档与组件化（2–3 天）— 对应 JD 职责 4、5 与加分项
 - **评测体系**：promptfoo 四套配置（judge / orchestrator / rag / tool），统一 `npm run eval:*` 脚本；Langfuse dataset/experiment 做 prompt 版本对比；全部走本地 mock / 本地 Ollama，不烧云端 token。
@@ -139,7 +140,7 @@ YiShiXun/
 | 为什么 LangGraph 不用 AutoGen？ | 课堂是强状态、需暂停/恢复/重放、要可测试的流程 → 状态图 + checkpointer + interrupt 天然匹配；AutoGen 偏对话驱动群聊，流程确定性/可观测弱。保留 Supervisor+Workers 思想但不引第二套框架。 |
 | 为什么 Qdrant local mode？ | 无 Docker 可本地跑，API 与 server 一致，部署只改 URL；过滤/混合检索成熟；Milvus 太重，Chroma 生产演进弱一些。 |
 | 检索链路为什么这样设计？ | 中文教研文档标题层级强 → 结构切片 + 父子块（小检大回）；BM25 保术语专名（课标编号、学科名词），dense 保同义改写；RRF 免调权重；rerank 提精度；阈值拒答防幻觉。每个选择都有黄金集数字支撑（xx→xx）。 |
-| 记忆怎么防止膨胀/污染？ | 只存抽取+置信度过滤+去重后的候选；容量/过期策略；用户可查可删；注入只取 top-k；摘要与原文分层。 |
+| 记忆怎么防止膨胀/污染？ | 学生侧只存抽取+置信度过滤+去重后的候选、按 `student_type` 容量淘汰；教师侧只存关于用户本人的稳定偏好与背景（`user/default`），显式指令走确定性解析、隐式抽取只在主对话后台 ADD-only 写入（教案/课堂/说课只读不写）；用户可查可改可删可一键关闭；注入只取画像 + top-k（默认 4 条）；摘要与原文分层。 |
 | 工具调用稳定性怎么保证？ | schema 双端校验、错误回传自纠上限、超时/重试、失败降级、每步 trace 落库与指标看板、回归评测覆盖。 |
 
 ---

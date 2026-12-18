@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     agent_memory_vector_enabled: bool = True
     agent_memory_min_vector_score: float = 0.55
     agent_memory_vector_weight: float = 0.65
+    # 用户侧记忆（豆包式）：主对话 / 教案 / 课堂 / 说课共用 user/default 命名空间
+    agent_memory_user_top_k: int = 4
+    # 主对话回答后是否后台调用本地模型自动提炼用户记忆（关闭后仅显式「记住…」与手动添加）
+    agent_memory_auto_extract_enabled: bool = True
 
     node_mcp_url: str = "http://127.0.0.1:8787/mcp"
     agent_mcp_timeout_s: float = 15.0

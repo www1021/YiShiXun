@@ -343,6 +343,8 @@ export type ClassroomSpeakResponse = {
   events: ClassroomEvent[];
   classroomState: ClassroomState;
   memoryRefs?: ClassroomMemoryRef[];
+  /** 本轮虚拟课堂参考的用户画像 / 教学偏好（来自长期记忆） */
+  teacherMemoryRefs?: string[];
 };
 
 export type ClassroomControlResponse = {

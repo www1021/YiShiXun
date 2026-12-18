@@ -28,5 +28,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 agent-service/.pytest-tmp/
+agent-service/.smoke-data/
 .ruff_cache/
 .uv-cache/

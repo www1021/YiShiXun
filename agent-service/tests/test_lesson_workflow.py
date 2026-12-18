@@ -355,3 +355,45 @@ async def test_lesson_stream_reports_external_hits_and_exposes_knowledge():
     assert retrieve_step["externalHits"] == 1
     done = next(payload for event, payload in events if event == "done")
     assert any(item.get("source") == "mcp" for item in done["knowledge"])
+
+
+async def test_lesson_workflow_injects_user_profile_and_memories(tmp_path):
+    from app.memory.store import MemoryStore
+
+    store = await MemoryStore.create(tmp_path / "memory.db")
+    try:
+        await store.remember(
+            ["user", "default"],
+            text="《分数的意义》偏好情境导入，每节课活动不超过 2 个",
+            kind="preference",
+            confidence=0.9,
+            source="manual",
+        )
+        await store.set_profile("- 教学偏好：情境导入\n- 注意：活动不超过 2 个", source="manual")
+        llm = LessonFakeLlm(scores=[90])
+        graph = build_lesson_graph(llm=llm, search=None, memory=store)
+        result = await graph.ainvoke(build_initial_state(LESSON_INPUT, max_revisions=0))
+
+        assert len(result["memories"]) == 1
+        assert "情境导入" in result["memories"][0]["text"]
+        assert "活动不超过 2 个" in result["userProfile"]
+        retrieve_step = next(step for step in result["trace"] if step["node"] == "retrieve")
+        assert "memories=1" in retrieve_step["detail"]
+        draft_prompt = next(call["prompt"] for call in llm.calls if "资深教研员" in call["system"])
+        assert "教师画像与长期记忆" in draft_prompt
+        assert "情境导入" in draft_prompt
+        assert "活动不超过 2 个" in draft_prompt
+        critic_prompt = next(call["prompt"] for call in llm.calls if "评审专家" in call["system"])
+        assert "教师长期偏好与要求" in critic_prompt
+        assert "情境导入" in critic_prompt
+
+        # 关闭记忆后不再注入画像与记忆
+        await store.set_enabled(False)
+        llm2 = LessonFakeLlm(scores=[90])
+        graph2 = build_lesson_graph(llm=llm2, search=None, memory=store)
+        result2 = await graph2.ainvoke(build_initial_state(LESSON_INPUT, max_revisions=0))
+        assert result2["memories"] == [] and result2["userProfile"] == ""
+        draft_prompt2 = next(call["prompt"] for call in llm2.calls if "资深教研员" in call["system"])
+        assert "教师画像与长期记忆" not in draft_prompt2
+    finally:
+        await store.close()

@@ -36,6 +36,12 @@ export type PythonLessonCritique = {
   round?: number;
 };
 
+export type LessonMemoryRef = {
+  key?: string;
+  text: string;
+  kind?: string;
+};
+
 export type PythonLessonResponse = {
   mode?: PythonLessonMode;
   draft?: PythonLessonDraft;
@@ -50,6 +56,8 @@ export type PythonLessonResponse = {
     source?: string;
     server?: string;
   }>;
+  memories?: Array<{ key?: string; text?: string; kind?: string }>;
+  userProfile?: string;
   revisionCount?: number;
   stoppedBy?: string;
   trace?: LessonTraceStep[];
@@ -95,6 +103,9 @@ export type LessonWorkflowMeta = {
   review?: LessonReviewSummary;
   /** 来自外部 MCP（如 Filesystem）教研资料的命中片段，供 BFF 合入引用与展示 */
   externalCitations?: LessonExternalCitation[];
+  /** 本次教案生成参考的用户长期记忆（画像与偏好），供前端展示 */
+  memoryRefs?: LessonMemoryRef[];
+  userProfile?: string;
 };
 
 export type PythonLessonStepEvent = {
@@ -105,6 +116,7 @@ export type PythonLessonStepEvent = {
   suggestions?: number;
   hits?: number;
   externalHits?: number;
+  memories?: number;
   sections?: number;
   revisionCount?: number;
   changed?: boolean;
@@ -139,6 +151,26 @@ function normalizeReviewList(value: unknown): string[] {
     .map((item) => (typeof item === "string" ? item.trim() : ""))
     .filter(Boolean)
     .slice(0, 6);
+}
+
+function normalizeLessonMemoryRefs(response: PythonLessonResponse): LessonMemoryRef[] {
+  const items = Array.isArray(response.memories) ? response.memories : [];
+  const result: LessonMemoryRef[] = [];
+  for (const item of items) {
+    const text = typeof item?.text === "string" ? item.text.trim() : "";
+    if (!text) {
+      continue;
+    }
+    result.push({
+      key: typeof item.key === "string" ? item.key : undefined,
+      text: text.slice(0, 180),
+      kind: typeof item.kind === "string" ? item.kind : "note"
+    });
+    if (result.length >= 6) {
+      break;
+    }
+  }
+  return result;
 }
 
 function buildExternalCitations(response: PythonLessonResponse): LessonExternalCitation[] {
@@ -289,7 +321,12 @@ export function mapPythonLessonResponse(
       trace: Array.isArray(response.trace) ? response.trace : [],
       workflowLatencyMs: response.latencyMs,
       review: buildLessonReview(response, { revisionCount, stoppedBy, finalScore: overallScore }),
-      externalCitations: buildExternalCitations(response)
+      externalCitations: buildExternalCitations(response),
+      memoryRefs: normalizeLessonMemoryRefs(response),
+      userProfile:
+        typeof response.userProfile === "string" && response.userProfile.trim()
+          ? response.userProfile.trim()
+          : undefined
     }
   };
 }

@@ -26,11 +26,13 @@ type AiOptimizationDraft = Pick<
 export async function generateSpeakAiEnhancement({
   session,
   report,
-  citations
+  citations,
+  memoryContext
 }: {
   session: SpeakTrainingSessionState;
   report: SpeakTrainingReport;
   citations: Array<{ documentName: string; snippet: string }>;
+  memoryContext?: string;
 }) {
   if (!hasConfiguredChatProvider()) {
     return undefined;
@@ -45,8 +47,13 @@ export async function generateSpeakAiEnhancement({
       "每个问题必须直接引用原文中的一小段，或明确写‘原文未说明…’；不能给泛化题。",
       "优先关注教学目标、学情、重难点、活动、评价、板书和课堂风险。",
       "questions 字段为 [{role,question,targetDimension,sourceEvidence,reason}]；role 只能是 researcher、teacher、expert。",
-      "focusHints 字段为 [{label,detail,sourceEvidence}]，最多 3 条，术语需专业但可理解。"
-    ].join("\n"),
+      "focusHints 字段为 [{label,detail,sourceEvidence}]，最多 3 条，术语需专业但可理解。",
+      memoryContext
+        ? `用户画像与长期记忆（请结合这些稳定偏好调整追问与关注点，但不得编造记忆中没有的内容）：\n${memoryContext}`
+        : ""
+    ]
+      .filter(Boolean)
+      .join("\n"),
     messages: [{
       role: "user",
       content: [
@@ -78,10 +85,12 @@ export async function generateSpeakAiEnhancement({
 
 export async function enhanceDefenseOptimizationWithAi({
   session,
-  plan
+  plan,
+  memoryContext
 }: {
   session: SpeakTrainingSessionState;
   plan: DefenseOptimizationPlan | undefined;
+  memoryContext?: string;
 }) {
   if (!hasConfiguredChatProvider() || !plan?.items.length) {
     return undefined;
@@ -100,8 +109,13 @@ export async function enhanceDefenseOptimizationWithAi({
       "请润色已有优化方案，不得脱离原说课和本次问答。",
       "items 为 [{questionId,answerDiagnosis,revisionPlan,replacementScript,preparationActions}]。",
       "语气自然，像‘你这里可以这样改’；每项必须给具体课堂例子、教师追问句或学生产出，不能使用空泛套话。",
-      "preparationActions 必须恰好 2 条。"
-    ].join("\n"),
+      "preparationActions 必须恰好 2 条。",
+      memoryContext
+        ? `用户画像与长期记忆（请结合这些稳定偏好调整优化建议，但不得编造记忆中没有的内容）：\n${memoryContext}`
+        : ""
+    ]
+      .filter(Boolean)
+      .join("\n"),
     messages: [{
       role: "user",
       content: [

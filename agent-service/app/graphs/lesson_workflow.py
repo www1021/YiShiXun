@@ -13,12 +13,15 @@ from __future__ import annotations
 import operator
 import time
 from collections.abc import Awaitable, Callable
-from typing import Annotated, Any, TypedDict
+from typing import TYPE_CHECKING, Annotated, Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
 from ..llm.ollama_chat import ChatJsonClient, LlmError
 from ..observability import resolve_prompt
+
+if TYPE_CHECKING:
+    from ..memory.store import MemoryStore
 
 RagSearchFn = Callable[[str, list[str], int], Awaitable[list[dict[str, Any]]]]
 ExternalSearchFn = Callable[[str, int], Awaitable[list[dict[str, Any]]]]
@@ -50,6 +53,8 @@ class LessonState(TypedDict, total=False):
     input: dict[str, Any]
     mode: str
     knowledge: list[dict[str, Any]]
+    memories: list[dict[str, Any]]
+    userProfile: str
     draft: dict[str, Any]
     draftSource: str
     critique: dict[str, Any]
@@ -227,12 +232,56 @@ def sanitize_critique(raw: Any, draft: dict[str, Any], lesson_input: dict[str, A
     }
 
 
-def build_critic_prompt(draft: dict[str, Any], lesson_input: dict[str, Any]) -> str:
+_USER_MEMORY_KIND_LABELS = {"preference": "教学偏好", "fact": "个人信息", "note": "备注"}
+
+
+def format_user_memory(
+    memories: list[dict[str, Any]] | None,
+    user_profile: str = "",
+    *,
+    for_critic: bool = False,
+) -> str:
+    """把用户画像与长期记忆格式化成提示词片段；两者都为空时返回空串。"""
+    lines: list[str] = []
+    profile = str(user_profile or "").strip()
+    if profile:
+        lines.append("用户画像：\n" + profile[:400])
+    entries = [
+        item
+        for item in (memories or [])
+        if isinstance(item, dict) and str(item.get("text") or "").strip()
+    ]
+    if entries:
+        label = "教师长期偏好与要求" if for_critic else "相关长期记忆"
+        rendered = []
+        for item in entries[:6]:
+            kind = str(item.get("kind") or "note")
+            tag = _USER_MEMORY_KIND_LABELS.get(kind, "备注")
+            rendered.append(f"- [{tag}] {str(item.get('text') or '').strip()[:120]}")
+        lines.append(label + "：\n" + "\n".join(rendered))
+    if not lines:
+        return ""
+    if for_critic:
+        header = "教师画像与长期记忆（评审时请把教师偏好作为检查项；若教案明显违背请写入 issues）："
+    else:
+        header = "教师画像与长期记忆（请优先遵守教师偏好；若与本课学情冲突，以学情为准）："
+    return header + "\n" + "\n".join(lines)
+
+
+def build_critic_prompt(
+    draft: dict[str, Any],
+    lesson_input: dict[str, Any],
+    memories: list[dict[str, Any]] | None = None,
+    user_profile: str = "",
+) -> str:
+    memory_block = format_user_memory(memories, user_profile, for_critic=True)
     return (
         "教案（JSON）：\n"
         + _to_json(draft)
         + f"\n原始要求：学科={lesson_input.get('subject')}，年级={lesson_input.get('grade')}，"
-        f"课题={lesson_input.get('topic')}，学情={str(lesson_input.get('studentProfile') or '')[:120]}\n请输出评审 JSON。"
+        f"课题={lesson_input.get('topic')}，学情={str(lesson_input.get('studentProfile') or '')[:120]}\n"
+        + (memory_block + "\n" if memory_block else "")
+        + "请输出评审 JSON。"
     )
 
 
@@ -240,6 +289,9 @@ async def review_lesson_draft(
     llm: ChatJsonClient,
     draft: dict[str, Any],
     lesson_input: dict[str, Any],
+    *,
+    memories: list[dict[str, Any]] | None = None,
+    user_profile: str = "",
 ) -> tuple[dict[str, Any], bool, str | None]:
     """评审一份教案：优先 LLM 五维评审，失败或格式不符时回退规则评审。
 
@@ -249,7 +301,7 @@ async def review_lesson_draft(
     try:
         raw = await llm.chat_json(
             resolve_prompt("lesson_critic", LESSON_CRITIC_SYSTEM),
-            build_critic_prompt(draft, lesson_input),
+            build_critic_prompt(draft, lesson_input, memories, user_profile),
             max_tokens=700,
             temperature=0.1,
         )
@@ -278,6 +330,8 @@ def build_lesson_draft_prompt(
     knowledge: list[dict[str, Any]],
     previous_draft: dict[str, Any] | None = None,
     critique: dict[str, Any] | None = None,
+    memories: list[dict[str, Any]] | None = None,
+    user_profile: str = "",
 ) -> str:
     lines = [
         f"学科：{lesson_input.get('subject') or ''}，年级：{lesson_input.get('grade') or ''}，"
@@ -286,6 +340,9 @@ def build_lesson_draft_prompt(
         f"学情：{lesson_input.get('studentProfile') or '无'}",
         "知识库参考：\n" + _format_knowledge(knowledge),
     ]
+    memory_block = format_user_memory(memories, user_profile)
+    if memory_block:
+        lines.append(memory_block)
     if previous_draft is not None:
         lines.append(
             "需要修改的教案（JSON）：\n" + _to_json(previous_draft)
@@ -306,6 +363,8 @@ def build_lesson_graph(
     llm: ChatJsonClient,
     search: RagSearchFn | None = None,
     external_search: ExternalSearchFn | None = None,
+    memory: "MemoryStore | None" = None,
+    memory_top_k: int = 4,
 ):
     async def retrieve(state: LessonState) -> dict[str, Any]:
         started = time.perf_counter()
@@ -355,16 +414,44 @@ def build_lesson_graph(
                 ]
             except Exception as exc:  # noqa: BLE001 - external MCP is best effort
                 warnings.append(f"external failed: {exc}")
+        # 用户画像与长期记忆（教师偏好 / 个人信息 / 备注）：关闭记忆或失败时不注入。
+        memories: list[dict[str, Any]] = []
+        user_profile = ""
+        if memory is not None and query:
+            try:
+                if await memory.is_enabled():
+                    found_memories = await memory.search(
+                        ("user", "default"),
+                        query=query,
+                        limit=memory_top_k,
+                        kinds=("preference", "fact", "note"),
+                        track=True,
+                    )
+                    memories = [
+                        {
+                            "key": item["key"],
+                            "text": str(item["value"].get("text") or ""),
+                            "kind": str(item["value"].get("kind") or "note"),
+                        }
+                        for item in found_memories
+                        if item["value"].get("text")
+                    ]
+                    profile = await memory.get_profile()
+                    user_profile = str(profile.get("content") or "") if profile else ""
+            except Exception as exc:  # noqa: BLE001 - memory is best effort
+                warnings.append(f"memory failed: {exc}")
         knowledge = [*hits, *external_hits]
         latency = round((time.perf_counter() - started) * 1000, 1)
         return {
             "knowledge": knowledge,
+            "memories": memories,
+            "userProfile": user_profile,
             "trace": [
                 {
                     "node": "retrieve",
                     "ok": not warnings,
                     "latencyMs": latency,
-                    "detail": f"hits={len(knowledge)} external={len(external_hits)}"
+                    "detail": f"hits={len(knowledge)} external={len(external_hits)} memories={len(memories)}"
                     + (f" warnings={'; '.join(warnings)}" if warnings else ""),
                 }
             ],
@@ -379,7 +466,12 @@ def build_lesson_graph(
         try:
             raw = await llm.chat_json(
                 resolve_prompt("lesson_draft", LESSON_DRAFT_SYSTEM),
-                build_lesson_draft_prompt(lesson_input, knowledge),
+                build_lesson_draft_prompt(
+                    lesson_input,
+                    knowledge,
+                    memories=state.get("memories") or [],
+                    user_profile=state.get("userProfile") or "",
+                ),
                 max_tokens=1400,
                 temperature=0.3,
             )
@@ -406,7 +498,13 @@ def build_lesson_graph(
         lesson_input = state.get("input") or {}
         ok = True
         error: str | None = None
-        critique_result, ok, error = await review_lesson_draft(llm, draft_value, lesson_input)
+        critique_result, ok, error = await review_lesson_draft(
+            llm,
+            draft_value,
+            lesson_input,
+            memories=state.get("memories") or [],
+            user_profile=state.get("userProfile") or "",
+        )
         latency = round((time.perf_counter() - started) * 1000, 1)
         detail = (
             f"overall={critique_result.get('overallScore')} source={critique_result.get('source')} "
@@ -435,7 +533,12 @@ def build_lesson_graph(
             raw = await llm.chat_json(
                 resolve_prompt("lesson_revise", LESSON_REVISE_SYSTEM),
                 build_lesson_draft_prompt(
-                    lesson_input, knowledge, previous_draft=draft_value, critique=critique_value
+                    lesson_input,
+                    knowledge,
+                    previous_draft=draft_value,
+                    critique=critique_value,
+                    memories=state.get("memories") or [],
+                    user_profile=state.get("userProfile") or "",
                 ),
                 max_tokens=1400,
                 temperature=0.2,

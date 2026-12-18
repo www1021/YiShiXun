@@ -8,6 +8,8 @@ from app.memory.store import MemoryStore
 
 class StubLlm:
     async def chat_json(self, system, prompt, *, max_tokens=800, temperature=0.2):
+        if "用户画像整理器" in system:
+            return {"content": "- 教学偏好：情境导入\n- 注意：活动不超过 2 个"}
         if "记忆抽取器" in system:
             return {
                 "memories": [
@@ -103,4 +105,109 @@ async def test_memory_router_end_to_end(tmp_path):
             "/agent/memory/remember", json={"namespace": [], "text": "没有命名空间"}
         )
         assert invalid.status_code == 400
+    await store.close()
+
+    await store.close()
+
+
+async def test_memory_router_settings_ingest_profile_and_update(tmp_path):
+    store = await MemoryStore.create(tmp_path / "memory.db", min_confidence=0.55)
+    app = FastAPI()
+    app.state.memory = store
+    app.state.memory_llm = StubLlm()
+    app.include_router(router)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        settings = await client.get("/agent/memory/settings")
+        assert settings.status_code == 200 and settings.json()["enabled"] is True
+
+        # 显式「记住…」解析与写入
+        ingested = await client.post(
+            "/agent/memory/ingest",
+            json={"text": "记住：我偏好情境导入；每节课活动不超过 2 个"},
+        )
+        assert ingested.status_code == 200
+        body = ingested.json()
+        assert body["explicit"] is True and body["stored"] == 2
+        assert {item["kind"] for item in body["saved"]} == {"preference"}
+        duplicate = await client.post(
+            "/agent/memory/ingest",
+            json={"text": "记住我偏好情境导入"},
+        )
+        assert duplicate.json()["stored"] == 0
+        assert duplicate.json()["saved"][0]["duplicate"] is True
+        not_command = await client.post("/agent/memory/ingest", json={"text": "今天天气不错"})
+        assert not_command.json()["explicit"] is False and not_command.json()["saved"] == []
+
+        # 搜索带 kinds 与引用计数
+        searched = await client.post(
+            "/agent/memory/search",
+            json={
+                "namespace": ["user", "default"],
+                "query": "情境 导入 活动",
+                "limit": 5,
+                "kinds": ["preference"],
+                "track": True,
+            },
+        )
+        items = searched.json()["items"]
+        assert len(items) >= 1 and searched.json()["enabled"] is True
+        assert items[0]["value"]["metadata"]["useCount"] == 1
+
+        # 编辑记忆
+        key = items[0]["key"]
+        updated = await client.patch(
+            f"/agent/memory/items/{key}",
+            json={"namespace": ["user", "default"], "text": "偏好生活情境导入，活动不超过 1 个", "kind": "note"},
+        )
+        assert updated.status_code == 200
+        assert updated.json()["item"]["value"]["text"].startswith("偏好生活情境导入")
+        missing = await client.patch(
+            "/agent/memory/items/missing", json={"namespace": ["user", "default"], "text": "不存在的记忆"}
+        )
+        assert missing.status_code == 404
+
+        # 画像：未生成时返回确定性摘要，手动保存后来源为 manual，强制刷新调用 LLM
+        profile = await client.get("/agent/memory/profile")
+        assert profile.status_code == 200
+        assert "教学偏好" in profile.json()["content"]
+        assert profile.json()["enabled"] is True
+        manual = await client.put(
+            "/agent/memory/profile", json={"content": "- 手动画像：小学语文老师"}
+        )
+        assert manual.json()["source"] == "manual"
+        kept = await client.post("/agent/memory/profile/refresh", json={})
+        assert kept.json()["source"] == "manual"
+        refreshed = await client.post("/agent/memory/profile/refresh", json={"force": True})
+        assert refreshed.json()["source"] == "llm"
+        assert "情境导入" in refreshed.json()["content"]
+
+        # 关闭开关后 ingest / extract 不写入，搜索为空
+        off = await client.put("/agent/memory/settings", json={"enabled": False})
+        assert off.json()["enabled"] is False
+        blocked = await client.post(
+            "/agent/memory/ingest", json={"text": "记住我喜欢小组合作"}
+        )
+        assert blocked.json()["disabled"] is True and blocked.json()["saved"] == []
+        extracted = await client.post(
+            "/agent/memory/extract",
+            json={"namespace": ["user", "default"], "text": "一段足够长的对话内容用于抽取", "user": True},
+        )
+        assert extracted.json().get("disabled") is True
+        empty = await client.post(
+            "/agent/memory/search",
+            json={"namespace": ["user", "default"], "query": "情境导入", "limit": 5},
+        )
+        assert empty.json()["items"] == [] and empty.json()["enabled"] is False
+        await client.put("/agent/memory/settings", json={"enabled": True})
+
+        # 记忆清空后重新生成画像：自动画像应被清掉，不残留旧内容
+        cleared = await client.delete(
+            "/agent/memory/namespaces",
+            params=[("namespace", "user"), ("namespace", "default")],
+        )
+        assert cleared.json()["removed"] >= 1
+        emptied = await client.post("/agent/memory/profile/refresh", json={"force": True})
+        assert emptied.json()["source"] == "empty"
+        assert emptied.json()["content"] == ""
     await store.close()

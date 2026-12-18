@@ -211,6 +211,27 @@ def build_thread_graph(
         student_memories = await _load_student_memories(
             memory, students=students, query=memory_query, top_k=memory_top_k
         )
+        teacher_memories: list[str] = []
+        user_profile = ""
+        if memory is not None and memory_query:
+            try:
+                if await memory.is_enabled():
+                    found = await memory.search(
+                        ("user", "default"),
+                        query=memory_query,
+                        limit=4,
+                        kinds=("preference", "fact", "note"),
+                        track=True,
+                    )
+                    teacher_memories = [
+                        str(item["value"].get("text") or "").strip()
+                        for item in found
+                        if item["value"].get("text")
+                    ]
+                    profile = await memory.get_profile()
+                    user_profile = str(profile.get("content") or "") if profile else ""
+            except MemoryStoreError:
+                pass
         turn_input = {
             "sessionId": session_id,
             "turnId": f"turn_{uuid.uuid4().hex[:8]}",
@@ -221,6 +242,8 @@ def build_thread_graph(
             "targetStudentId": pending.get("targetStudentId"),
             "sessionSummary": state.get("sessionSummary") or "",
             "studentMemories": student_memories,
+            "userMemories": teacher_memories,
+            "userProfile": user_profile,
         }
         started = time.perf_counter()
         result = await turn_graph.ainvoke(turn_input)
@@ -292,6 +315,7 @@ def build_thread_graph(
             "latencyMs": latency,
             "memoryWrites": memory_writes,
             "memoryRefs": memory_refs,
+            "userMemoryRefs": teacher_memories,
             "sessionSummary": summary,
         }
         return {
@@ -407,6 +431,7 @@ class ClassroomAgentRuntime:
                     "reactions": [],
                     "observerTips": [],
                     "trace": [],
+                    "userMemoryRefs": [],
                     "turnCount": int(values.get("turnCount") or 0),
                     "latencyMs": 0.0,
                 }
@@ -445,6 +470,7 @@ class ClassroomAgentRuntime:
                     "observerTips": last.get("observerTips") or [],
                     "trace": last.get("trace") or [],
                     "memoryRefs": last.get("memoryRefs") or [],
+                    "userMemoryRefs": last.get("userMemoryRefs") or [],
                     "turnCount": int(after.get("turnCount") or 0),
                     "latencyMs": round((time.perf_counter() - started) * 1000, 1),
                 }

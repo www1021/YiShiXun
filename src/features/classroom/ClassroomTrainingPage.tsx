@@ -66,6 +66,7 @@ export function ClassroomTrainingPage({
   const [reportArtifact, setReportArtifact] = useState<ClassroomArtifact>();
   const [reportCitations, setReportCitations] = useState<ClassroomCitation[]>([]);
   const [memoryRefs, setMemoryRefs] = useState<ClassroomMemoryRef[]>([]);
+  const [teacherMemoryRefs, setTeacherMemoryRefs] = useState<string[]>([]);
   const [status, setStatus] = useState<string>();
   const [statusTone, setStatusTone] = useState<ClassroomStatusTone>("info");
   const [isWorking, setIsWorking] = useState(false);
@@ -141,6 +142,7 @@ export function ClassroomTrainingPage({
     setReportArtifact(undefined);
     setReportCitations([]);
     setMemoryRefs([]);
+    setTeacherMemoryRefs([]);
 
     try {
       const payload = await createClassroom({
@@ -172,6 +174,7 @@ export function ClassroomTrainingPage({
       const payload = await sendTeacherSpeech(classroom.sessionId, text);
       setClassroom(payload.classroomState);
       setMemoryRefs(payload.memoryRefs || []);
+      setTeacherMemoryRefs(payload.teacherMemoryRefs || []);
       setTeacherText("");
       setInterimTranscript("");
       setVoiceTimelineText("");
@@ -479,6 +482,25 @@ export function ClassroomTrainingPage({
           {renderStatusIcon(statusTone)}
           <span>{status}</span>
         </p>
+      ) : null}
+
+      {teacherMemoryRefs.length ? (
+        <div className="classroom-memory-hint classroom-teacher-memory" role="status" aria-label="本轮参考的教师长期记忆">
+          <Brain size={16} strokeWidth={2.2} />
+          <div>
+            <strong>本轮参考了你的 {teacherMemoryRefs.length} 条长期记忆</strong>
+            {teacherMemoryRefs.slice(0, 2).map((text, index) => (
+              <p key={`${index}:${text}`}>{text}</p>
+            ))}
+          </div>
+          <button
+            type="button"
+            aria-label="关闭教师记忆提示"
+            onClick={() => setTeacherMemoryRefs([])}
+          >
+            <X size={14} strokeWidth={2.2} />
+          </button>
+        </div>
       ) : null}
 
       {memoryRefs.length ? (

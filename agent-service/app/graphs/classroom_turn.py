@@ -37,6 +37,8 @@ class TurnState(TypedDict, total=False):
     targetStudentId: str | None
     sessionSummary: str
     studentMemories: dict[str, list[str]]
+    userMemories: list[str]
+    userProfile: str
     knowledge: list[dict[str, Any]]
     plan: dict[str, Any]
     reactions: Annotated[list[dict[str, Any]], operator.add]

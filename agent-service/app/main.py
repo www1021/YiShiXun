@@ -82,6 +82,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         llm=app.state.lesson_llm,
         search=rag_search_tool.search,
         external_search=external_search,
+        memory=app.state.memory,
+        memory_top_k=settings.agent_memory_user_top_k,
     )
     app.state.a2a = create_a2a_agent(settings, llm=app.state.lesson_llm)
     try:
@@ -140,6 +142,8 @@ async def health() -> dict[str, object]:
             ),
             "minVectorScore": settings.agent_memory_min_vector_score,
             "vectorWeight": settings.agent_memory_vector_weight,
+            "autoExtract": settings.agent_memory_auto_extract_enabled,
+            "userTopK": settings.agent_memory_user_top_k,
         },
         "a2a": {
             "enabled": settings.agent_a2a_enabled,

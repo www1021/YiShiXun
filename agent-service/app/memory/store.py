@@ -139,6 +139,76 @@ class MemoryStore:
         await self._connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_memory_embeddings_model ON memory_embeddings(model)"
         )
+        await self._connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS memory_settings (
+              key TEXT PRIMARY KEY,
+              value TEXT NOT NULL,
+              updated_at INTEGER NOT NULL
+            )
+            """
+        )
+        await self._connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS memory_profile (
+              id INTEGER PRIMARY KEY CHECK (id = 1),
+              content TEXT NOT NULL,
+              source TEXT NOT NULL,
+              updated_at INTEGER NOT NULL
+            )
+            """
+        )
+
+    async def is_enabled(self) -> bool:
+        """长期记忆总开关（默认开启）；关闭后停止召回与自动写入，已有数据保留。"""
+        cursor = await self._connection.execute(
+            "SELECT value FROM memory_settings WHERE key = 'enabled'"
+        )
+        row = await cursor.fetchone()
+        await cursor.close()
+        if row is None:
+            return True
+        return str(row[0]) != "0"
+
+    async def set_enabled(self, enabled: bool) -> bool:
+        await self._connection.execute(
+            """
+            INSERT INTO memory_settings (key, value, updated_at) VALUES ('enabled', ?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+            """,
+            ("1" if enabled else "0", _now_ms()),
+        )
+        return bool(enabled)
+
+    async def get_profile(self) -> dict[str, Any] | None:
+        cursor = await self._connection.execute(
+            "SELECT content, source, updated_at FROM memory_profile WHERE id = 1"
+        )
+        row = await cursor.fetchone()
+        await cursor.close()
+        if row is None:
+            return None
+        return {"content": str(row[0] or ""), "source": str(row[1] or "auto"), "updatedAt": int(row[2] or 0)}
+
+    async def set_profile(self, content: str, *, source: str = "auto") -> dict[str, Any]:
+        text = "\n".join(
+            line for line in (normalize_text(part) for part in content.splitlines()) if line
+        )[:1200]
+        now = _now_ms()
+        if not text:
+            await self._connection.execute("DELETE FROM memory_profile WHERE id = 1")
+            return {"content": "", "source": "empty", "updatedAt": now}
+        await self._connection.execute(
+            """
+            INSERT INTO memory_profile (id, content, source, updated_at) VALUES (1, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              content = excluded.content,
+              source = excluded.source,
+              updated_at = excluded.updated_at
+            """,
+            (text, source, now),
+        )
+        return {"content": text, "source": source, "updatedAt": now}
 
     @property
     def vector_enabled(self) -> bool:
@@ -275,6 +345,8 @@ class MemoryStore:
             raise MemoryStoreError("记忆内容过短（至少 4 个字符）。")
         if len(norm) > 240:
             norm = norm[:240]
+        if not await self.is_enabled():
+            return {"stored": False, "reason": "disabled", "namespace": list(ns)}
         confidence = max(0.0, min(1.0, float(confidence)))
         if confidence < self.min_confidence:
             return {"stored": False, "reason": "low_confidence", "namespace": list(ns)}
@@ -329,6 +401,50 @@ class MemoryStore:
         await self._embed_and_store(ns, key, norm)
         return {"stored": True, "key": key, "namespace": list(ns), "value": value}
 
+    async def update(
+        self,
+        namespace: Sequence[str],
+        key: str,
+        *,
+        text: str | None = None,
+        kind: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
+        """编辑一条记忆（内容 / 类型 / 元数据），内容变化时同步重算向量。"""
+        ns = _validate_namespace(namespace)
+        if not key:
+            raise MemoryStoreError("key 不能为空。")
+        await self._store.setup()
+        existing = await self._store.aget(ns, key)
+        if existing is None:
+            return None
+        value = dict(existing.value)
+        text_changed = False
+        if text is not None:
+            norm = normalize_text(text)
+            if len(norm) < 4:
+                raise MemoryStoreError("记忆内容过短（至少 4 个字符）。")
+            norm = norm[:240]
+            if norm != value.get("text"):
+                value["text"] = norm
+                text_changed = True
+        if kind is not None and str(kind).strip():
+            value["kind"] = str(kind).strip()[:24]
+        if metadata is not None:
+            value["metadata"] = {**(value.get("metadata") or {}), **metadata}
+        value["updatedAt"] = _now_ms()
+        value["edited"] = True
+        await self._store.aput(ns, key, value)
+        if text_changed:
+            await self._embed_and_store(ns, key, str(value.get("text") or ""))
+        return {
+            "key": key,
+            "namespace": list(ns),
+            "value": value,
+            "createdAt": existing.created_at,
+            "updatedAt": existing.updated_at,
+        }
+
     @staticmethod
     def _keyword_overlap(query_keywords: set[str], text: str) -> float:
         if not query_keywords:
@@ -355,9 +471,15 @@ class MemoryStore:
         query: str | None = None,
         limit: int = 5,
         exact: bool = True,
+        kinds: Sequence[str] | None = None,
+        track: bool = False,
     ) -> list[dict[str, Any]]:
         ns = _validate_namespace(namespace)
         await self._store.setup()
+        query_text = (query or "").strip()
+        # 关闭记忆后停止召回（仍允许 query=None 的管理列表查看已有数据）。
+        if query_text and not await self.is_enabled():
+            return []
         items = await self._exact_items(ns, limit=500)
         if not exact:
             # 前缀命名空间：重新按前缀取（例如 ("student_type",)）
@@ -373,7 +495,9 @@ class MemoryStore:
                 for item in raw
                 if tuple(item.namespace)[: len(ns)] == ns
             ]
-        query_text = (query or "").strip()
+        if kinds:
+            allowed = {str(kind) for kind in kinds}
+            items = [item for item in items if str(item["value"].get("kind") or "note") in allowed]
         query_keywords = set(keywords(query_text)) if query_text else set()
         query_vector: tuple[float, ...] | None = None
         vectors: dict[str, tuple[float, ...]] = {}
@@ -418,7 +542,29 @@ class MemoryStore:
                 -int(entry["value"].get("createdAt") or 0),
             )
         )
-        return results[: max(1, limit)]
+        selected = results[: max(1, limit)]
+        if track and query_text and selected:
+            await self._touch_usage(selected)
+        return selected
+
+    async def _touch_usage(self, entries: list[dict[str, Any]]) -> None:
+        """记录记忆被引用次数（用于记忆管理页展示「被引用 N 次」）。"""
+        now = _now_ms()
+        for entry in entries:
+            try:
+                ns = _validate_namespace(entry["namespace"])
+                item = await self._store.aget(ns, str(entry["key"]))
+                if item is None:
+                    continue
+                value = dict(item.value)
+                metadata = dict(value.get("metadata") or {})
+                metadata["useCount"] = int(metadata.get("useCount") or 0) + 1
+                metadata["lastUsedAt"] = now
+                value["metadata"] = metadata
+                await self._store.aput(ns, str(entry["key"]), value)
+                entry["value"] = value
+            except Exception as exc:  # noqa: BLE001 - usage tracking is best effort
+                logger.debug("更新记忆引用次数失败：%s", exc)
 
     async def list_memories(
         self, namespace: Sequence[str], *, limit: int = 50, exact: bool = True
@@ -487,9 +633,12 @@ class MemoryStore:
         await self._store.setup()
         items = await self._store.asearch((), limit=1000)
         namespaces: dict[str, int] = {}
+        kinds: dict[str, int] = {}
         for item in items:
             label = "/".join(item.namespace)
             namespaces[label] = namespaces.get(label, 0) + 1
+            kind = str((item.value or {}).get("kind") or "note")
+            kinds[kind] = kinds.get(kind, 0) + 1
         embedded = 0
         if self._embedder is not None:
             cursor = await self._connection.execute(
@@ -498,9 +647,17 @@ class MemoryStore:
             row = await cursor.fetchone()
             await cursor.close()
             embedded = int(row[0] or 0) if row else 0
+        profile = await self.get_profile()
         return {
             "total": len(items),
             "namespaces": namespaces,
+            "kinds": kinds,
+            "enabled": await self.is_enabled(),
+            "profile": {
+                "exists": bool(profile and profile.get("content")),
+                "source": profile.get("source") if profile else None,
+                "updatedAt": profile.get("updatedAt") if profile else None,
+            },
             "vector": {
                 "enabled": self._embedder is not None,
                 "model": self._vector_model() or None,

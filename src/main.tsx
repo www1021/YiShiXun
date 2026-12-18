@@ -56,11 +56,21 @@ type Attachment = {
   previewUrl?: string;
 };
 
+type MemoryRef = {
+  key?: string;
+  text: string;
+  kind?: string;
+  source?: string;
+  duplicate?: boolean;
+};
+
 type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
   attachments?: Attachment[];
+  memoryRefs?: MemoryRef[];
+  memorySaved?: MemoryRef[];
   status?: "generating" | "done" | "error";
   thinkingEnabled?: boolean;
   thinkingText?: string;
@@ -525,10 +535,15 @@ type SpeakTrainingTurnResult = {
     text: string;
   }>;
   session: SpeakTrainingSessionState;
+  memoryRefs?: MemoryRef[];
 };
 
 type SpeakRealtimeServerEvent =
-  | { type: "session"; session: SpeakTrainingSessionState }
+  | {
+      type: "session";
+      session: SpeakTrainingSessionState;
+      memoryRefs?: MemoryRef[];
+    }
   | { type: "transcript_delta"; text: string }
   | { type: "asr_delta"; text: string; final: boolean; provider: "iflytek" }
   | {
@@ -730,6 +745,7 @@ type LessonPlanResponse = {
   evaluation: TrainingEvaluation;
   comparison?: LessonPlanComparison;
   review?: LessonReviewSummary;
+  memoryRefs?: MemoryRef[];
 };
 
 type LessonPlanPhase = "collecting" | "generating" | "generated" | "refining" | "error";
@@ -751,6 +767,7 @@ type LessonPlanState = {
   citations: KnowledgeCitation[];
   artifact?: ChatArtifact;
   conversationId?: string;
+  memoryRefs?: MemoryRef[];
   version: number;
   status?: string;
   thinkingProgress?: GenerationThinkingProgress;
@@ -851,6 +868,8 @@ type StreamDonePayload = {
   evidence?: InternshipEvidenceItem[];
   evaluation?: TrainingEvaluation;
   review?: LessonReviewSummary;
+  memoryRefs?: MemoryRef[];
+  memorySaved?: MemoryRef[];
 };
 
 type StreamPhasePayload = Partial<GenerationThinkingProgress> & {
@@ -2273,6 +2292,27 @@ function Conversation({
                 ))}
               </div>
             ) : null}
+            {message.role === "assistant" && message.memorySaved?.length ? (
+              <div className="message-memory-saved" aria-live="polite">
+                <Brain size={15} strokeWidth={2.1} />
+                <span>
+                  已记住：{message.memorySaved.map((item) => item.text).join("；")}
+                </span>
+              </div>
+            ) : null}
+            {message.role === "assistant" && message.memoryRefs?.length ? (
+              <details className="message-memory-refs">
+                <summary>
+                  <Brain size={15} strokeWidth={2.1} />
+                  <span>参考了你的 {message.memoryRefs.length} 条长期记忆</span>
+                </summary>
+                <ul>
+                  {message.memoryRefs.map((item, index) => (
+                    <li key={item.key || `${index}:${item.text}`}>{item.text}</li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
           </div>
         </article>
         ))}
@@ -2469,6 +2509,14 @@ function LessonPlanMessageCard({
               <span className="lesson-artifact-inline">Word 文件准备中</span>
             )}
           </div>
+          {state.memoryRefs?.length ? (
+            <div className="lesson-memory-refs">
+              <span>参考了你的长期记忆</span>
+              {state.memoryRefs.slice(0, 4).map((ref, index) => (
+                <small key={ref.key || `${index}:${ref.text}`}>{ref.text}</small>
+              ))}
+            </div>
+          ) : null}
           {state.review ? (
             <LessonReviewPanel citations={state.citations} review={state.review} />
           ) : null}
@@ -3815,6 +3863,7 @@ function SpeakTrainingRoom({
   const [defenseQuestions, setDefenseQuestions] = useState<DefenseQuestion[]>([]);
   const [defenseOptimization, setDefenseOptimization] = useState<DefenseOptimizationPlan>();
   const [aiFocusHints, setAiFocusHints] = useState<SpeakAiFocusHint[]>([]);
+  const [speakMemoryRefs, setSpeakMemoryRefs] = useState<MemoryRef[]>([]);
   const [evaluation, setEvaluation] = useState<TrainingEvaluation | undefined>();
   const [report, setReport] = useState<SpeakTrainingReport | undefined>();
   const [isSpeakReportDocumentOpen, setIsSpeakReportDocumentOpen] = useState(false);
@@ -4160,6 +4209,9 @@ function SpeakTrainingRoom({
       setDefenseQuestions(event.session.defenseQuestions || []);
       setDefenseOptimization(event.session.defenseOptimization);
       setAiFocusHints(event.session.aiFocusHints || []);
+      if (event.memoryRefs) {
+        setSpeakMemoryRefs(event.memoryRefs);
+      }
       setReport(event.session.report);
       return;
     }
@@ -4613,6 +4665,7 @@ function SpeakTrainingRoom({
       setDefenseQuestions(isSilent ? [] : payload.defenseQuestions || []);
       setDefenseOptimization(payload.session.defenseOptimization);
       setAiFocusHints(payload.session.aiFocusHints || []);
+      setSpeakMemoryRefs(payload.memoryRefs || []);
       setEvaluation(payload.evaluation);
       setReport(payload.report);
       setSummary(payload.summary);
@@ -4761,6 +4814,7 @@ function SpeakTrainingRoom({
         evaluation?: TrainingEvaluation;
         report?: SpeakTrainingReport;
         defenseOptimization?: DefenseOptimizationPlan;
+        memoryRefs?: MemoryRef[];
         answeredQuestion?: {
           roleName: string;
           score?: number;
@@ -4779,6 +4833,7 @@ function SpeakTrainingRoom({
       setQuestions(payload.questions || []);
       setDefenseQuestions(payload.defenseQuestions || []);
       setDefenseOptimization(payload.defenseOptimization || payload.session?.defenseOptimization);
+      setSpeakMemoryRefs(payload.memoryRefs || []);
       setActiveDefenseDetailId(questionId);
       setEvaluation(payload.evaluation);
       setReport(payload.report);
@@ -4837,6 +4892,7 @@ function SpeakTrainingRoom({
     setDefenseOptimization(undefined);
     setActiveDefenseDetailId(undefined);
     setAiFocusHints([]);
+    setSpeakMemoryRefs([]);
     setEvaluation(undefined);
     setReport(undefined);
     setIsSpeakReportDocumentOpen(false);
@@ -5661,6 +5717,20 @@ function SpeakTrainingRoom({
                   <small>{hint.sourceEvidence}</small>
                 </article>
               ))}
+            </section>
+          ) : null}
+          {speakMemoryRefs.length ? (
+            <section className="speak-memory-hint" aria-label="本次说课参考的长期记忆">
+              <Brain size={15} strokeWidth={2.2} />
+              <div>
+                <strong>本次说课参考了你的 {speakMemoryRefs.length} 条长期记忆</strong>
+                <p>
+                  {speakMemoryRefs
+                    .slice(0, 2)
+                    .map((item) => item.text)
+                    .join("；")}
+                </p>
+              </div>
             </section>
           ) : null}
           <section className="speak-roles-panel" aria-label="专家角色">
@@ -6908,6 +6978,8 @@ async function readChatStream(
     onCitation: (citation: KnowledgeCitation) => void;
     onEvaluation: (evaluation: TrainingEvaluation) => void;
     onEvaluationError?: (message: string) => void;
+    onMemory?: (payload: { profile?: string; items: MemoryRef[]; saved: MemoryRef[] }) => void;
+    onMemorySaved?: (items: MemoryRef[]) => void;
     onDone: (payload: StreamDonePayload) => void;
     onError: (message: string) => void;
   }
@@ -6971,6 +7043,8 @@ function handleChatStreamEvent(
     onCitation: (citation: KnowledgeCitation) => void;
     onEvaluation: (evaluation: TrainingEvaluation) => void;
     onEvaluationError?: (message: string) => void;
+    onMemory?: (payload: { profile?: string; items: MemoryRef[]; saved: MemoryRef[] }) => void;
+    onMemorySaved?: (items: MemoryRef[]) => void;
     onDone: (payload: StreamDonePayload) => void;
     onError: (message: string) => void;
   }
@@ -7016,6 +7090,11 @@ function handleChatStreamEvent(
     steps?: GenerationThinkingStep[];
     activeStepId?: string;
     completedStepIds?: string[];
+    profile?: string;
+    items?: MemoryRef[];
+    saved?: MemoryRef[];
+    memoryRefs?: MemoryRef[];
+    memorySaved?: MemoryRef[];
   };
 
   if (streamEvent.event === "delta" && payload.content) {
@@ -7097,6 +7176,26 @@ function handleChatStreamEvent(
     );
   }
 
+  if (streamEvent.event === "memory") {
+    const memoryPayload = payload as {
+      profile?: string;
+      items?: MemoryRef[];
+      saved?: MemoryRef[];
+    };
+    handlers.onMemory?.({
+      profile: typeof memoryPayload.profile === "string" ? memoryPayload.profile : undefined,
+      items: Array.isArray(memoryPayload.items) ? memoryPayload.items : [],
+      saved: Array.isArray(memoryPayload.saved) ? memoryPayload.saved : []
+    });
+  }
+
+  if (streamEvent.event === "memory_saved") {
+    const memorySavedPayload = payload as { items?: MemoryRef[] };
+    handlers.onMemorySaved?.(
+      Array.isArray(memorySavedPayload.items) ? memorySavedPayload.items : []
+    );
+  }
+
   if (streamEvent.event === "done") {
     const donePayload = payload as typeof payload & StreamDonePayload;
 
@@ -7108,7 +7207,9 @@ function handleChatStreamEvent(
       citations: donePayload.citations,
       evidence: donePayload.evidence,
       evaluation: donePayload.evaluation,
-      review: donePayload.review
+      review: donePayload.review,
+      memoryRefs: donePayload.memoryRefs,
+      memorySaved: donePayload.memorySaved
     });
   }
 
@@ -9271,7 +9372,8 @@ function App() {
             citations: payload.citations || [],
             evaluation: payload.evaluation,
             comparison: payload.comparison,
-            review: payload.review as LessonReviewSummary | undefined
+            review: payload.review as LessonReviewSummary | undefined,
+            memoryRefs: payload.memoryRefs || []
           };
         },
         onError(message) {
@@ -9329,6 +9431,7 @@ function App() {
           citations: finalPayload.citations || [],
           artifact,
           conversationId: finalPayload.conversationId,
+          memoryRefs: finalPayload.memoryRefs || [],
           version: finalPayload.draft.version,
           status: exportStatus,
           thinkingProgress: completeThinkingProgress(thinkingSteps)
@@ -10685,8 +10788,50 @@ function App() {
             )
           );
         },
+        onMemory(memory) {
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === assistantId
+                ? {
+                    ...message,
+                    memoryRefs: memory.items,
+                    memorySaved: memory.saved.length ? memory.saved : message.memorySaved
+                  }
+                : message
+            )
+          );
+        },
+        onMemorySaved(items) {
+          if (!items.length) {
+            return;
+          }
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === assistantId
+                ? { ...message, memorySaved: items }
+                : message
+            )
+          );
+        },
         onDone(payload) {
           completedConversationId = payload.conversationId;
+          if (payload.memoryRefs?.length || payload.memorySaved?.length) {
+            setMessages((current) =>
+              current.map((message) =>
+                message.id === assistantId
+                  ? {
+                      ...message,
+                      memoryRefs: payload.memoryRefs?.length
+                        ? payload.memoryRefs
+                        : message.memoryRefs,
+                      memorySaved: payload.memorySaved?.length
+                        ? payload.memorySaved
+                        : message.memorySaved
+                    }
+                  : message
+              )
+            );
+          }
         },
         onError(message) {
           throw new Error(message);

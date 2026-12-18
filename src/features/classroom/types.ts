@@ -297,4 +297,5 @@ export type ClassroomSpeakResponse = {
   events: ClassroomEvent[];
   classroomState: ClassroomState;
   memoryRefs?: ClassroomMemoryRef[];
+  teacherMemoryRefs?: string[];
 };

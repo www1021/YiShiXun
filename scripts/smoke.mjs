@@ -3,9 +3,10 @@
  * YiShiXun 端到端冒烟脚本（零依赖，Node 22+ 原生 fetch）。
  *
  * 一条命令起 Python Agent Service + Node BFF，按真实用户路径走一遍：
- *   健康检查 → 运行时/Agent 可达 → 长期记忆 → MCP（内置 Node + 第三方 Filesystem）
- *   → A2A（Agent Card + 教研评审 + 运行记录）→ 知识检索 → 建课 → 课堂回合（Python）
- *   → 运行记录落库 → 教案流式生成（Python 反思闭环）→ 运行记录落库
+ *   健康检查 → 运行时/Agent 可达 → 长期记忆（含豆包式用户记忆增改删/开关/显式记住）
+ *   → MCP（内置 Node + 第三方 Filesystem）→ A2A（Agent Card + 教研评审 + 运行记录）
+ *   → 知识检索 → 建课 → 课堂回合（Python）→ 运行记录落库
+ *   → 教案流式生成（Python 反思闭环）→ 运行记录落库
  *
  * 用法：
  *   npm run smoke                 # 完整链路（需本机 Ollama 已 pull qwen2.5:7b 与 bge-m3）
@@ -16,12 +17,14 @@
  *   SMOKE_SKIP_LESSON=1、SMOKE_LESSON_TIMEOUT_MS（默认 240000）
  */
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, "..");
+const smokeDataDir = path.join(repoRoot, "agent-service", ".smoke-data");
 const agentPort = Number(process.env.SMOKE_AGENT_PORT || 18790);
 const bffPort = Number(process.env.SMOKE_BFF_PORT || 18787);
 const agentUrl = `http://127.0.0.1:${agentPort}`;
@@ -242,13 +245,19 @@ function dumpLogs() {
 
 async function main() {
   console.log(`启动冒烟环境：Python Agent ${agentUrl} · Node BFF ${bffUrl}`);
+  // 冒烟使用独立的 Agent 数据目录，避免测试记忆 / 画像刷新污染本地开发数据
+  fs.rmSync(smokeDataDir, { recursive: true, force: true });
+  fs.mkdirSync(smokeDataDir, { recursive: true });
   startProcess(
     "agent",
     "uv",
     ["run", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(agentPort)],
     {
       cwd: path.join(repoRoot, "agent-service"),
-      env: { NODE_MCP_URL: `http://127.0.0.1:${bffPort}/mcp` }
+      env: {
+        NODE_MCP_URL: `http://127.0.0.1:${bffPort}/mcp`,
+        AGENT_DATA_DIR: smokeDataDir
+      }
     }
   );
   await waitForOk(`${agentUrl}/health`, 90000, "Python Agent Service");
@@ -295,7 +304,95 @@ async function main() {
     assert(body.enabled === true, "长期记忆未启用");
     assert(Array.isArray(body.items), "items 不是数组");
     assert(body.vector?.enabled === true, "长期记忆向量召回未启用");
+    assert(body.settings?.enabled !== false, "记忆开关应默认开启");
+    assert(
+      body.profile && typeof body.profile.content === "string",
+      "记忆接口缺少用户画像字段"
+    );
     return `${body.total} 条 · ${Object.keys(body.namespaces || {}).length} 个分组 · 向量召回 ${body.vector.model}（${body.vector.embedded} 条已建索引）`;
+  });
+
+  await step("豆包式用户记忆：开关 / 新增 / 编辑 / 显式记住 / 删除（自动清理）", async () => {
+    const stamp = Date.now();
+    const originalText = `冒烟测试记忆 ${stamp}：偏好情境导入`;
+    const created = await requestJson(`${bffUrl}/api/memory/items`, {
+      method: "POST",
+      body: JSON.stringify({ text: originalText, kind: "preference" })
+    });
+    assert(
+      created.status === 201 || created.status === 200,
+      `新增记忆 HTTP ${created.status}: ${created.body?.message || ""}`
+    );
+    assert(created.body?.stored === true, `新增记忆未保存：${JSON.stringify(created.body).slice(0, 160)}`);
+    const key = created.body?.key;
+    assert(typeof key === "string" && key, "新增记忆缺少 key");
+
+    const overview = await requestJson(`${bffUrl}/api/memory`);
+    const found = (overview.body?.items || []).find(
+      (item) => item.key === key && (item.namespace || []).join("/") === "user/default"
+    );
+    assert(found, "新增记忆未出现在 /api/memory 的 user/default 分组");
+
+    const editedText = `冒烟测试记忆 ${stamp}：偏好情境导入与小组讨论`;
+    const patched = await requestJson(`${bffUrl}/api/memory/items/${encodeURIComponent(key)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ namespace: ["user", "default"], text: editedText, kind: "fact" })
+    });
+    assert(
+      patched.status === 200 && patched.body?.updated === true,
+      `编辑记忆失败：${patched.body?.message || patched.status}`
+    );
+
+    const off = await requestJson(`${bffUrl}/api/memory/settings`, {
+      method: "PUT",
+      body: JSON.stringify({ enabled: false })
+    });
+    assert(off.status === 200 && off.body?.enabled === false, "关闭记忆开关失败");
+    const blocked = await requestJson(`${bffUrl}/api/memory/items`, {
+      method: "POST",
+      body: JSON.stringify({ text: `关闭期间不应写入 ${stamp}`, kind: "note" })
+    });
+    assert(
+      blocked.body?.stored === false && blocked.body?.reason === "disabled",
+      `关闭开关后仍写入了记忆：${JSON.stringify(blocked.body).slice(0, 160)}`
+    );
+    const on = await requestJson(`${bffUrl}/api/memory/settings`, {
+      method: "PUT",
+      body: JSON.stringify({ enabled: true })
+    });
+    assert(on.status === 200 && on.body?.enabled === true, "重新开启记忆开关失败");
+
+    const ingest = await requestJson(`${agentUrl}/agent/memory/ingest`, {
+      method: "POST",
+      body: JSON.stringify({
+        text: `记住：冒烟测试记忆 ${stamp} 上课用情境导入`,
+        source: "explicit"
+      })
+    });
+    assert(
+      ingest.status === 200 && ingest.body?.explicit === true,
+      `显式记住指令未被识别：${JSON.stringify(ingest.body).slice(0, 160)}`
+    );
+    const saved = Array.isArray(ingest.body?.saved) ? ingest.body.saved : [];
+    assert(saved.length >= 1 && saved[0]?.key, "显式记住指令没有写入记忆");
+
+    const deleted = await requestJson(
+      `${bffUrl}/api/memory/items/${encodeURIComponent(key)}?namespace=user&namespace=default`,
+      { method: "DELETE" }
+    );
+    assert(
+      deleted.status === 200 && deleted.body?.deleted === true,
+      `删除记忆失败：${deleted.body?.message || deleted.status}`
+    );
+    for (const item of saved) {
+      if (item?.key) {
+        await requestJson(
+          `${bffUrl}/api/memory/items/${encodeURIComponent(item.key)}?namespace=user&namespace=default`,
+          { method: "DELETE" }
+        );
+      }
+    }
+    return `新增/编辑/关闭拦截/重新开启/显式记住 ${saved.length} 条/清理完成`;
   });
 
   await step("MCP：内置 Node + 第三方 Filesystem 服务器", async () => {
@@ -527,4 +624,5 @@ try {
   process.exitCode = 1;
 } finally {
   await stopAll();
+  fs.rmSync(smokeDataDir, { recursive: true, force: true });
 }

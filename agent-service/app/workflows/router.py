@@ -66,6 +66,7 @@ def _step_payload(node: str, update: dict[str, Any], merged: dict[str, Any]) -> 
         payload["externalHits"] = sum(
             1 for item in knowledge if isinstance(item, dict) and item.get("source") == "mcp"
         )
+        payload["memories"] = len(merged.get("memories") or [])
     elif node == "draft":
         payload["sections"] = len((update.get("draft") or {}).get("sections") or [])
     elif node == "critic":
@@ -108,6 +109,8 @@ async def lesson_draft(request: Request, payload: LessonDraftRequest) -> dict[st
             "critique": result.get("critique") or {},
             "critiques": result.get("critiques") or [],
             "knowledge": result.get("knowledge") or [],
+            "memories": result.get("memories") or [],
+            "userProfile": result.get("userProfile") or "",
             "revisionCount": int(result.get("revisionCount") or 0),
             "stoppedBy": result.get("stoppedBy") or "completed",
             "trace": result.get("trace") or [],
@@ -161,6 +164,8 @@ async def lesson_draft_stream(request: Request, payload: LessonDraftRequest) -> 
                     "critique": merged.get("critique") or {},
                     "critiques": merged.get("critiques") or [],
                     "knowledge": merged.get("knowledge") or [],
+                    "memories": merged.get("memories") or [],
+                    "userProfile": merged.get("userProfile") or "",
                     "revisionCount": int(merged.get("revisionCount") or 0),
                     "stoppedBy": merged.get("stoppedBy") or "completed",
                     "trace": merged.get("trace") or [],

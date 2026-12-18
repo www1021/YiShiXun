@@ -126,7 +126,8 @@ flowchart LR
 |---|---|---|---|---|
 | 短期对话 | 线程图 state（history、pending）+ Node stateSummary.recentTimeline(最近10条) | 单会话 | 每轮追加 | 每轮注入调度/学生提示词 |
 | 会话摘要 | `sessionSummary`（线程 checkpoint 字段） | 单会话，可跨重启恢复 | 每 4 轮增量摘要（LLM，失败确定性回退） | 调度提示词“课堂前情摘要” |
-| 长期记忆 | LangGraph `AsyncSqliteStore`（`agent_runtime.db` 内 Store 表）+ `memory_embeddings` 向量表 | 跨会话（按 `student_type` 命名空间） | 每轮反应确定性抽取；LLM 抽取 API；置信度/去重/容量淘汰；写入时 bge-m3 向量化（失败不阻塞，检索时按需补齐） | 按学生类型召回 top-k（bge-m3 向量 + 中文关键词混合评分，embedding 失败自动回退关键词）注入学生提示词 |
+| 长期记忆（学生侧） | LangGraph `AsyncSqliteStore`（`agent_runtime.db` 内 Store 表）+ `memory_embeddings` 向量表 | 跨会话（按 `student_type` 命名空间） | 每轮反应确定性抽取；LLM 抽取 API；置信度/去重/容量淘汰；写入时 bge-m3 向量化（失败不阻塞，检索时按需补齐） | 按学生类型召回 top-k（bge-m3 向量 + 中文关键词混合评分，embedding 失败自动回退关键词）注入学生提示词 |
+| 用户长期记忆（教师侧，豆包式） | 同一 Store 的 `user/default` 命名空间（kind：`preference` 教学偏好 / `fact` 个人信息 / `note` 备注）+ `memory_settings`（开关，默认开启）+ `memory_profile`（单行画像摘要） | 跨会话、跨四条链路 | ① 显式「记住…」确定性正则解析（不调 LLM）立即写入；② 主对话回答结束后后台调用本地 7B 抽取（`/agent/memory/extract`，`user=true`，ADD-only + 去重强化，`AGENT_MEMORY_AUTO_EXTRACT_ENABLED=0` 可关）；③ 记忆页手动新增 / 编辑；记忆变化后异步刷新画像（LLM 整理，失败回退确定性摘要，手动编辑的画像不被自动覆盖） | 主对话注入最后一条用户消息末尾（画像 + top4 记忆，SSE 回传 `memory` / `memory_saved`）；教案工作流 retrieve 节点注入 draft/critic 提示词；虚拟课堂只注入 orchestrator 提示词（不改学生提示词）；说课训练注入追问/答辩点评 system；每条链路返回引用的记忆供前端展示；关闭开关后不新增不召回、已有数据保留 |
 | 工具知识 | RAG 索引（Qdrant + FTS5） | 持久 | 文档同步/重建 | retrieve 节点 / 教案 retrieve 节点 |
 | 外部教研资料 | 第三方 Filesystem MCP（只读目录，如 `agent-service/data/mcp-files`） | 按需读取（文档缓存 30s） | 不写入，由教师 / 教研组维护目录 | 课堂 / 教案 retrieve 节点（`McpKnowledgeSource`：列目录 + 读文本 + 关键词挑片段） |
 
@@ -136,7 +137,7 @@ flowchart LR
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/health` | 版本、langgraph 版本、runtimeDb/memoryDb/ragDb、qdrantMode、Langfuse 是否启用、RAG 配置 |
+| GET | `/health` | 版本、langgraph 版本、runtimeDb/memoryDb/ragDb、qdrantMode、Langfuse 是否启用、RAG 配置、记忆配置（`autoExtract` / `userTopK`） |
 | POST | `/rag/search` | 混合检索（query/baseIds/topK/minScore）→ citations + refused + debug |
 | POST | `/rag/ingest` | 直接传入文本入库（清洗/切片/向量化） |
 | POST | `/rag/ingest-from-node` | 从 Node `knowledge.db` 读取指定文档并入库 |
@@ -147,10 +148,14 @@ flowchart LR
 | POST | `/agent/classroom/turn` | 执行一轮课堂（resume interrupt） |
 | POST | `/agent/classroom/control` | pause / resume / steer / clear_steer |
 | GET | `/agent/classroom/sessions/{session_id}/state` | 线程状态（control、turnCount、history、sessionSummary、lastResult） |
-| POST | `/agent/memory/remember` `/search` `/extract` | 长期记忆写入 / 召回 / LLM 抽取 |
-| GET | `/agent/memory/items` `/stats` `/all` | 查询（按命名空间）/ 统计（含 `vector: {enabled, model, embedded}`）/ 跨命名空间列出全部（按 `updatedAt` 降序） |
-| DELETE | `/agent/memory/items/{key}` `/namespaces` | 删除单条 / 清空命名空间（支持前缀 `exact=false`） |
-| POST | `/agent/lesson/draft` `/draft/stream` | 备课工作流（JSON / SSE 节点进度；`mode=generate\|refine`，refine 需传 `currentDraft`，step 事件含 round/score/issues/changed/stoppedBy，retrieve step 含 `hits` 与 `externalHits`；`knowledge` 中 `source="mcp"` 为外部 MCP 教研资料） |
+| POST | `/agent/memory/remember` `/search` `/extract` | 长期记忆写入 / 召回（支持 `kinds` 过滤与 `track` 引用计数）/ LLM 抽取（`user=true` 用用户记忆抽取器；开关关闭时 `/extract` 不调用 LLM 并返回 `disabled:true`） |
+| POST | `/agent/memory/ingest` | 解析显式「记住…」指令并写入 `user/default`（确定性正则、敏感词与疑问句过滤、按句拆分去重），返回 `{explicit, enabled, saved:[{key,text,kind,duplicate}], stored, skipped}`；开关关闭时 `disabled:true` |
+| GET/PUT | `/agent/memory/settings` | 读取 / 更新记忆开关（持久化到 `memory_settings`，默认开启） |
+| GET/PUT | `/agent/memory/profile`，POST `/agent/memory/profile/refresh` | 读取用户画像（无存储画像时由 `user/default` 记忆确定性整理，`source=derived`）/ 手动保存（`source=manual`）/ 重新生成（默认不覆盖 manual，`force=true` 才覆盖；LLM 失败回退确定性摘要） |
+| GET | `/agent/memory/items` `/stats` `/all` | 查询（按命名空间）/ 统计（含 `enabled`、`kinds`、`profile`、`vector: {enabled, model, embedded}`）/ 跨命名空间列出全部（按 `updatedAt` 降序） |
+| PATCH/DELETE | `/agent/memory/items/{key}` | 编辑单条（`namespace` + `text`/`kind`，内容变化时重算向量并标记 `edited`）/ 删除单条 |
+| DELETE | `/agent/memory/namespaces` | 清空命名空间（支持前缀 `exact=false`） |
+| POST | `/agent/lesson/draft` `/draft/stream` | 备课工作流（JSON / SSE 节点进度；`mode=generate\|refine`，refine 需传 `currentDraft`，step 事件含 round/score/issues/changed/stoppedBy，retrieve step 含 `hits`、`externalHits` 与 `memories`；`knowledge` 中 `source="mcp"` 为外部 MCP 教研资料；响应/done 带 `memories` 与 `userProfile`） |
 | GET | `/agent/tools`，POST `/agent/tools/call` | 本地工具注册表（rag_search / memory_search）：列出 schema 与直接调用 |
 | GET | `/agent/mcp/servers` | 列出 MCP 服务器（内置 Node + 第三方 Filesystem + `AGENT_MCP_SERVERS` 配置项），并发探测状态 / 工具数 / 延迟（30s 缓存，`fresh=true` 强制重探） |
 | GET | `/agent/mcp/tools?server=` | 列出指定服务器工具（`server=all` 合并全部，失败服务器不影响成功项；不传默认 node） |
@@ -169,12 +174,17 @@ flowchart LR
 | `GET /api/agent/status` | 探测 Python Agent Service 可达性与 `/health` 摘要 |
 | `POST /api/knowledge/search` | 全部 baseId 以 `kb_` 开头且 query 非空时转发 `/rag/search`，失败回退本地 FTS5 |
 | 上传/删除知识库文档 | 异步触发 `/rag/ingest-from-node` / `DELETE /rag/documents/{id}` |
-| `POST /api/classroom/teacher-speak`、`/action` | python 模式转发 `/agent/classroom/turn`（响应含 `memoryRefs`：本轮实际注入记忆并应答的学生及其记忆摘要；课堂 retrieve 节点同时合并外部 MCP 教研资料）；失败回退 Node 链 |
+| `POST /api/classroom/teacher-speak`、`/action` | python 模式转发 `/agent/classroom/turn`（响应含 `memoryRefs`：本轮实际注入记忆并应答的学生及其记忆摘要；`teacherMemoryRefs`：本轮注入的教师长期记忆；课堂 retrieve 节点同时合并外部 MCP 教研资料）；失败回退 Node 链 |
 | `POST /api/classroom/control`、MCP `control_classroom` | 同步控制状态到 `/agent/classroom/control` |
 | `POST /api/lesson-plans/generate` | python 模式且 generate：走 `/agent/lesson/draft` 并映射回 `LessonPlanDraft`；失败回退 Node 教案链 |
-| `POST /api/lesson-plans/generate/stream`、`/refine/stream` | 消费 `/agent/lesson/draft/stream`；SSE `done` 事件带 `review`（`LessonReviewSummary`：初评/复评分、修订轮次、`stoppedBy`、issues、suggestions、rounds）；工作流命中的外部 MCP 资料（`meta.externalCitations`）映射为 `source:"external"`、`knowledgeBaseName:"外部教研资料（MCP）"` 的引用，追加进 `citation` 事件与 `done.citations` 并随训练记录保存 |
-| `GET /api/memory` | 代理 `/agent/memory/all` 与 `/agent/memory/stats`，返回 `{enabled, total, namespaces, items, vector}`（`vector: {enabled, model, embedded}`；非 python 运行时 `enabled:false`） |
+| `POST /api/lesson-plans/generate/stream`、`/refine/stream` | 消费 `/agent/lesson/draft/stream`；SSE `done` 事件带 `review`（`LessonReviewSummary`：初评/复评分、修订轮次、`stoppedBy`、issues、suggestions、rounds）与 `memoryRefs`（本轮注入的教师记忆）；工作流命中的外部 MCP 资料（`meta.externalCitations`）映射为 `source:"external"`、`knowledgeBaseName:"外部教研资料（MCP）"` 的引用，追加进 `citation` 事件与 `done.citations` 并随训练记录保存 |
+| `POST /api/chat/stream` | 主对话：加载用户画像 + top4 记忆拼成 `[用户长期记忆]` 块追加到最后一条用户消息（不改 system prompt）；识别「记住…」并立即写入；SSE 新增 `memory`（`{profile, items, saved}`）与 `memory_saved`（`{items}`），`done` 带 `memoryRefs` / `memorySaved`；回答结束后后台异步调用 `/agent/memory/extract` 自动提炼并刷新画像 |
+| `GET /api/memory` | 代理 `/agent/memory/all`、`/stats` 与 `/profile`，返回 `{enabled, total, namespaces, kinds, items, settings:{enabled}, profile:{content, source, updatedAt, exists}, vector}`（非 python 运行时 `enabled:false`） |
+| `GET/PUT /api/memory/settings` | 读取 / 更新记忆开关（关闭后 `POST /api/memory/items` 返回 `stored:false, reason:"disabled"`） |
+| `POST /api/memory/items`，`PATCH /api/memory/items/:key` | 手动新增 / 编辑用户记忆（校验 ≥4 字、kind 白名单），成功后异步刷新用户画像 |
+| `GET/PUT /api/memory/profile`，`POST /api/memory/profile/refresh` | 读取 / 保存 / 重新生成用户画像（`force` 透传） |
 | `DELETE /api/memory/items/:key`、`DELETE /api/memory` | 代理删除单条（需传 `namespace`）/ 清空全部或指定命名空间，返回 `{removed}` |
+| 说课训练 `/api/speak-training/turn`、`/answer`（含实时 WS） | 注入用户画像与长期记忆到追问 / 答辩点评提示词；响应（WS `session` 事件）带 `memoryRefs` 供前端展示 |
 | `GET /api/ai/agent-runs` | 运行记录（`limit` / `task` 过滤）：课堂回合 `classroom.turn`（Python）、课堂调度 `classroom.orchestrator`（Node）、备课工作流 `lesson.workflow.generate\|refine`（Python）、A2A 教研评审 `a2a.lesson_review`（Python），含逐节点轨迹、工具调用、耗时、token |
 | `GET /api/mcp/servers` | 代理 `/agent/mcp/servers`，返回 `{enabled, servers}`（非 python 运行时 `enabled:false`）；`fresh=1` 强制重探 |
 | `GET /api/mcp/tools`，`POST /api/mcp/call` | 代理 MCP 工具列表与调用（`server` 可选，默认 node）；前端「运行诊断 → MCP 工具」使用 |
@@ -213,7 +223,7 @@ Langfuse（可选）：配置 `LANGFUSE_PUBLIC_KEY/SECRET_KEY` 后自动上报 t
 ```bash
 npm run test:ai     # Node AI 单测（47 用例，含契约/回退/控制/教案适配/外部引用/运行轨迹映射）
 npm run test:knowledge
-npm run test:agent  # pytest（84 passed / 2 skipped；集成用例需 env 开关）
+npm run test:agent  # pytest（89 passed / 2 skipped；集成用例需 env 开关）
 npm run eval:validate
 ```
 
@@ -226,10 +236,11 @@ npm run eval:validate
 
 - **Lesson workflow** 已接入 Node 的 `generate` 与 `refine` 路径；流式接口直接消费 Python `/agent/lesson/draft/stream` 的节点事件并转成前端进度（含评审分数、问题数、修订轮次），失败回退 Node 链。默认运行时为 `python`（`AGENT_RUNTIME=node` 可切回旧实现）。
 - **长期记忆向量召回**：`MemoryStore` 可选 `embedder`（复用 `bge-m3`，`AGENT_EMBEDDING_MODEL/DIM`）；向量归一化后以 float32 存入同库 `memory_embeddings` 表（不进入记忆 value，避免管理页 payload 膨胀），写入时生成、检索时对缺失向量按需补齐（单次最多 32 条）；检索一次 embed 调用同时编码 query 与缺失记忆；评分 `vectorWeight × 向量余弦 + (0.95 - vectorWeight) × 关键词重叠 + 0.05 × 新近度`，`cosine < minVectorScore` 且无关键词重叠则过滤；embedding 异常自动退回纯关键词评分并记录 warning。默认阈值 0.55 偏保守（bge-m3 对无关中文文本约 0.3–0.5），可按需调低。
-- **长期记忆消费可观测**：`GET /api/memory` 与记忆管理页（查看/单条删除/清空/向量索引状态）直接读同一份 `agent_runtime.db` Store；课堂回合响应带 `memoryRefs` 供前端做「本轮引用了 N 条长期记忆」轻提示；教案流式 `done.review` 让教研评审的分数、问题、修订轮次与引用文档对教师可见。记忆管理页目前只读+删除，不支持手动编辑。
+- **长期记忆消费可观测**：`GET /api/memory` 与记忆管理页（开关 / 画像编辑与重新生成 / 新增与编辑 / 单条删除 / 清空 / 向量索引状态）直接读同一份 `agent_runtime.db` Store；课堂回合响应带 `memoryRefs` 与 `teacherMemoryRefs`、主对话 SSE 带 `memory` / `memory_saved`、教案 `done` 带 `memoryRefs`、说课响应带 `memoryRefs`，前端据此展示「参考了你的记忆 / 已记住」。教案流式 `done.review` 让教研评审的分数、问题、修订轮次与引用文档对教师可见。
+- **豆包式用户记忆的边界**：只存关于教师本人的稳定偏好与背景（`user/default`，与 `student_type/*` 学生表现记忆隔离，不混用）；显式「记住…」走确定性正则不消耗 LLM，隐式抽取只在主对话回答结束后后台触发（教案 / 课堂 / 说课只读不写，避免把学生表现或模型输出写回用户画像）；关闭开关后 `remember` 返回 `disabled`、带 query 的 `search` 返回空、`extract` 不调用 LLM，但已有数据保留，管理页仍可查看删除；画像由 LLM 整理失败时退回确定性按类型合并（≤400 字），手动编辑的画像默认不被自动刷新覆盖（`force=true` 才覆盖）。
 - **MCP 多服务器（第三方接入）**：`McpServerRegistry` 统一管理内置 Node（Streamable HTTP）与外部 MCP（stdio / HTTP），每次调用建立短连接（`session()` 供同一连接内连续调用，避免反复拉起子进程）；服务器状态探测并发执行并缓存 30s，单台失败只标记该服务器 `error`，不影响其他服务器；官方 Filesystem MCP 默认以 `--read-only` 只读挂载 `agent-service/data/mcp-files`（示例教研资料），`AGENT_MCP_SERVERS` 用 JSON 追加任意 MCP（如 fetch）。外部 MCP 教研资料已接入课堂/教案 retrieve 节点（`McpKnowledgeSource`，零 LLM 成本、按需读取、30s 缓存、失败不阻塞），目前自动接入面向支持 `directory_tree`/`read_text_file` 的 Filesystem 类 MCP，只读文本类文件，不写入 RAG 索引；其他 MCP 工具仍可在「运行诊断 → MCP 工具」与 `/api/mcp/*` 发现与试调用。
 - **A2A 协议演示（非产品主链路）**：`agent-service/app/a2a/` 把备课 critic 包装为「教研评审 Agent」，暴露 Agent Card 与 JSON-RPC `POST /a2a`（`message/send` / `tasks/get` / `tasks/cancel`），Task 状态 `submitted → working → completed | failed`，Artifact 含结构化评审（data）与 Markdown 报告（text）；`review_lesson_draft` 与教案工作流 critic 节点共用同一实现，模型不可用时回退规则评审并在 `metadata.source` 标注。BFF 的 `POST /api/a2a/lesson-review` 作为 A2A 客户端调用并写入运行诊断（`a2a.lesson_review`），`npm run a2a:demo` 直连演示协议。局限：Task 存内存（TTL 1h，重启清空），不支持 streaming / push notification / 取消任务，仅 1 个技能；用于讲清「MCP 管工具、A2A 管 agent 间协作」。
-- **运行诊断与冒烟**：Python 运行时的节点 trace（`retrieve / orchestrate / student_actor / observer / draft / critic / revise`）经 `pythonTraceToAgentSteps` 映射为统一轨迹并写入 `agent_runs`，前端「运行诊断」页按任务筛选展示；本地 Ollama 不返回 token 用量，此类记录 token 记 0、页面显示「—」。`npm run smoke` 在独立端口（18790 / 18787）起服务并跑通健康检查 → 记忆（含向量召回状态）→ MCP → A2A（Agent Card 发现 + 教研评审 + 运行记录）→ 检索 → 建课 → 课堂回合 → 运行记录 → 教案流式生成（含外部 MCP 引用断言），不依赖已有 dev 进程。教案 draft/revise 单次输出较长，单独使用 90s 超时（`AGENT_LESSON_LLM_TIMEOUT_S`），避免本地 7B 贴近 30s 超时回退模板。
+- **运行诊断与冒烟**：Python 运行时的节点 trace（`retrieve / orchestrate / student_actor / observer / draft / critic / revise`）经 `pythonTraceToAgentSteps` 映射为统一轨迹并写入 `agent_runs`，前端「运行诊断」页按任务筛选展示；本地 Ollama 不返回 token 用量，此类记录 token 记 0、页面显示「—」。`npm run smoke` 在独立端口（18790 / 18787）起服务并跑通健康检查 → 记忆（含向量召回状态）→ 豆包式用户记忆（新增 / 编辑 / 开关拦截 / 显式「记住…」/ 自动清理）→ MCP → A2A（Agent Card 发现 + 教研评审 + 运行记录）→ 检索 → 建课 → 课堂回合 → 运行记录 → 教案流式生成（含外部 MCP 引用断言），不依赖已有 dev 进程。教案 draft/revise 单次输出较长，单独使用 90s 超时（`AGENT_LESSON_LLM_TIMEOUT_S`），避免本地 7B 贴近 30s 超时回退模板。
 - **真实 A/B 已跑但样本小**（2026-12-17，本地 qwen2.5:7b，详见 `docs/experiments/` 与 `docs/experiments/data/`）：课堂 node vs python（3 主题 × 4 轮 × 2 重复 = 24 轮/运行时，独立 14B 评委盲评 python 14:10、p≈0.54 不显著；python 均轮 19.7s vs 32.6s、LLM 100% vs 61.9%；node 每会话 5 类学生/2.63 人/轮/27 事件更丰富）；备课单次 vs 反思闭环（3 课题 7B 自评时盲评单次 2:1；扩到 5 课题 × 2 重复 + 独立 14B 评委后闭环 7:3 胜、82.8→85.3，但耗时 3.1 倍、p≈0.34 不显著）；记忆开/关（10 轮 × 2 重复 = 20 样本，独立 14B 评委盲评 12:8、p≈0.50 不显著、延迟无显著差异）。均未达统计显著，只作方向性信号；下一步用非 Qwen 系列评委复核。
 - **Langfuse 未配置真实云端 key**：traces/prompt/datasets 代码链路已接入并通过无 key no-op 与 fake client 单测，但未在真实 Langfuse 项目上验证上报与 dataset experiment（与 Node 侧一致，属可选观测能力）。
 - **不做**：全量 Python 重写、前端重做、同时引入多个向量库、为凑关键词堆砌组件。

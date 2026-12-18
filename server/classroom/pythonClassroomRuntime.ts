@@ -128,6 +128,7 @@ export type PythonClassroomTurnResponse = {
   observerTips: string[];
   trace: PythonTraceStep[];
   memoryRefs?: PythonMemoryRef[];
+  userMemoryRefs?: string[];
   turnCount: number;
   latencyMs: number;
 };
@@ -181,7 +182,10 @@ export async function runPythonClassroomTurn(input: {
     reactions: Array.isArray(response.reactions) ? response.reactions : [],
     observerTips: Array.isArray(response.observerTips) ? response.observerTips : [],
     trace: Array.isArray(response.trace) ? response.trace : [],
-    memoryRefs: Array.isArray(response.memoryRefs) ? response.memoryRefs : []
+    memoryRefs: Array.isArray(response.memoryRefs) ? response.memoryRefs : [],
+    userMemoryRefs: Array.isArray(response.userMemoryRefs)
+      ? response.userMemoryRefs.filter((item): item is string => typeof item === "string")
+      : []
   };
 }
 

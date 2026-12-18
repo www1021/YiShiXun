@@ -151,8 +151,9 @@ class MemoryFakeLlm:
     provider = "fake"
     model = "fake"
 
-    def __init__(self, *, memories=None, fail=False):
+    def __init__(self, *, memories=None, profile=None, fail=False):
         self.memories = memories or {"memories": []}
+        self.profile = profile or {"content": "- 教学偏好：情境导入"}
         self.fail = fail
         self.calls = []
 
@@ -160,6 +161,8 @@ class MemoryFakeLlm:
         self.calls.append({"system": system, "prompt": prompt})
         if self.fail:
             raise LlmError("mock llm unavailable")
+        if "用户画像整理器" in system:
+            return dict(self.profile)
         if "记忆抽取器" in system:
             return dict(self.memories)
         if "调度智能体" in system:
@@ -460,3 +463,179 @@ async def test_vector_failure_falls_back_to_keyword_and_backfills_lazily(tmp_pat
         assert (await store.stats())["vector"]["embedded"] == 2
     finally:
         await store.close()
+
+
+async def test_memory_settings_disable_and_update_and_kinds(tmp_path):
+    store = await make_store(tmp_path)
+    try:
+        assert await store.is_enabled() is True
+        pref = await store.remember(
+            ["user", "default"],
+            text="偏好情境导入，每节课活动不超过 2 个",
+            kind="preference",
+            confidence=0.9,
+            source="manual",
+        )
+        fact = await store.remember(
+            ["user", "default"],
+            text="我是小学三年级语文老师，正在准备实习试讲",
+            kind="fact",
+            confidence=0.9,
+            source="manual",
+        )
+        assert pref["stored"] and fact["stored"]
+
+        # kinds 过滤
+        only_pref = await store.search(
+            ("user", "default"), query="情境 导入 活动", limit=5, kinds=("preference",)
+        )
+        assert [item["key"] for item in only_pref] == [pref["key"]]
+
+        # track=True 记录引用次数
+        tracked = await store.search(
+            ("user", "default"), query="情境 导入 活动", limit=5, track=True
+        )
+        assert tracked[0]["value"]["metadata"]["useCount"] == 1
+        assert tracked[0]["value"]["metadata"]["lastUsedAt"] > 0
+
+        # 编辑内容与类型（同步更新检索）
+        updated = await store.update(
+            ("user", "default"), pref["key"], text="偏好生活情境导入，活动不超过 1 个", kind="note"
+        )
+        assert updated is not None and updated["value"]["text"].startswith("偏好生活情境导入")
+        assert updated["value"]["kind"] == "note"
+        found = await store.search(("user", "default"), query="生活 情境 导入", limit=5)
+        assert found and found[0]["key"] == pref["key"]
+
+        # 关闭开关：停止召回与写入，但已有数据仍可查看/编辑
+        assert await store.set_enabled(False) is False
+        assert await store.is_enabled() is False
+        blocked = await store.remember(["user", "default"], text="关闭后不应写入的新记忆", confidence=0.9)
+        assert blocked["stored"] is False and blocked["reason"] == "disabled"
+        assert await store.search(("user", "default"), query="情境 导入", limit=5) == []
+        assert len(await store.list_memories(("user", "default"), limit=10)) == 2
+        assert await store.update(("user", "default"), fact["key"], text="我是小学三年级语文老师") is not None
+
+        assert await store.set_enabled(True) is True
+        assert await store.search(("user", "default"), query="语文老师", limit=5)
+
+        stats = await store.stats()
+        assert stats["enabled"] is True
+        assert stats["kinds"].get("note") == 1 and stats["kinds"].get("fact") == 1
+    finally:
+        await store.close()
+
+
+async def test_profile_store_and_deterministic_summary(tmp_path):
+    from app.memory.extract import (
+        build_user_profile,
+        parse_remember_command,
+        summarize_memories_deterministic,
+    )
+
+    store = await make_store(tmp_path)
+    try:
+        assert await store.get_profile() is None
+        items = [
+            {
+                "value": {
+                    "text": "偏好情境导入，每节课活动不超过 2 个",
+                    "kind": "preference",
+                }
+            },
+            {"value": {"text": "我是小学三年级语文老师", "kind": "fact"}},
+        ]
+        summary = summarize_memories_deterministic(items)
+        assert "教学偏好" in summary and "情境导入" in summary
+        assert "个人情况" in summary and "语文老师" in summary
+
+        profile = await store.set_profile(summary, source="manual")
+        assert profile["source"] == "manual"
+        loaded = await store.get_profile()
+        assert loaded and loaded["content"] == summary and loaded["updatedAt"] > 0
+        assert (await store.stats())["profile"]["exists"] is True
+
+        # LLM 失败回退确定性摘要
+        fallback = await build_user_profile(MemoryFakeLlm(fail=True), items)
+        assert fallback["source"] == "fallback" and "情境导入" in fallback["content"]
+        # LLM 成功使用模型整理结果
+        ok = await build_user_profile(
+            MemoryFakeLlm(profile={"content": "- 偏好情境导入\n- 小学语文老师"}), items
+        )
+        assert ok["source"] == "llm" and "小学语文老师" in ok["content"]
+        empty = await build_user_profile(MemoryFakeLlm(), [])
+        assert empty == {"content": "", "source": "empty"}
+    finally:
+        await store.close()
+
+    assert parse_remember_command("记住我偏好情境导入，每节课活动不超过2个") == [
+        "我偏好情境导入，每节课活动不超过2个"
+    ]
+    assert parse_remember_command("请记住：我喜欢用小组合作；评价语要具体。") == [
+        "我喜欢用小组合作",
+        "评价语要具体"
+    ]
+    assert parse_remember_command("帮我记一下，我是三年级语文老师") == ["我是三年级语文老师"]
+    assert parse_remember_command("记住我的密码是 abc123") == []
+    assert parse_remember_command("记住我喜欢情境导入吗？") == []
+    assert parse_remember_command("今天天气不错") == []
+
+
+async def test_classroom_injects_user_profile_and_teacher_memory(tmp_path):
+    from app.memory.extract import USER_MEMORY_EXTRACTOR_SYSTEM, extract_memory_candidates
+
+    store = await make_store(tmp_path)
+    llm = MemoryFakeLlm()
+    runtime = await make_runtime(tmp_path, llm, store)
+    try:
+        await store.remember(
+            ["user", "default"],
+            text="《分数的意义》课堂偏好情境导入，提问后多留等待时间",
+            kind="preference",
+            confidence=0.9,
+            source="manual",
+        )
+        await store.set_profile("- 教学偏好：情境导入\n- 注意：活动不超过 2 个", source="manual")
+        result = await runtime.run_turn(make_turn(targetStudentId="s1"))
+        assert result["userMemoryRefs"] == ["《分数的意义》课堂偏好情境导入，提问后多留等待时间"]
+        orchestrator_prompt = [
+            call["prompt"] for call in llm.calls if "调度智能体" in call["system"]
+        ][-1]
+        assert "教师画像与长期偏好" in orchestrator_prompt
+        assert "情境导入" in orchestrator_prompt
+        assert "活动不超过 2 个" in orchestrator_prompt
+        # 学生提示词不暴露教师画像
+        student_prompt = [
+            call["prompt"] for call in llm.calls if "学生姓名：林小满" in call["prompt"]
+        ][-1]
+        assert "教师画像与长期偏好" not in student_prompt
+
+        # 关闭记忆后不再注入
+        await store.set_enabled(False)
+        result2 = await runtime.run_turn(make_turn(targetStudentId="s1"))
+        assert result2["userMemoryRefs"] == []
+        orchestrator_prompt2 = [
+            call["prompt"] for call in llm.calls if "调度智能体" in call["system"]
+        ][-1]
+        assert "教师画像与长期偏好" not in orchestrator_prompt2
+    finally:
+        await runtime.close()
+        await store.close()
+
+    # 用户侧记忆抽取提示词与类型收敛
+    user_llm = MemoryFakeLlm(
+        memories={
+            "memories": [
+                {"text": "用户偏好情境导入，每节课活动不超过 2 个", "kind": "performance", "confidence": 0.85},
+                {"text": "用户是小学三年级语文老师", "kind": "fact", "confidence": 0.8},
+            ]
+        }
+    )
+    candidates = await extract_memory_candidates(
+        user_llm, text="用户：我偏好情境导入，活动别超过两个。", user=True, max_items=3
+    )
+    assert len(candidates) == 2
+    assert candidates[0]["kind"] == "note"
+    assert candidates[1]["kind"] == "fact"
+    assert "关于用户本人" in user_llm.calls[-1]["system"] or "用户（一位师范生或教师）" in user_llm.calls[-1]["system"]
+    assert "用户（一位师范生或教师）" in USER_MEMORY_EXTRACTOR_SYSTEM

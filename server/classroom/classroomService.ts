@@ -110,6 +110,7 @@ export class ClassroomService {
         let orchestration: ClassroomOrchestrationPlan | undefined;
         let reactionResult: Awaited<ReturnType<typeof generateStudentReactions>> | undefined;
         let memoryRefs: ClassroomMemoryRef[] = [];
+        let teacherMemoryRefs: string[] = [];
 
         if (isPythonAgentRuntime()) {
           const pythonStartedAt = Date.now();
@@ -124,6 +125,7 @@ export class ClassroomService {
             if (pythonOrchestration) {
               orchestration = pythonOrchestration;
               memoryRefs = pythonTurn.memoryRefs || [];
+              teacherMemoryRefs = pythonTurn.userMemoryRefs || [];
               reactionResult = applyAgentReactions(
                 { ...state, events: handledEvents },
                 teacherAction,
@@ -317,7 +319,8 @@ export class ClassroomService {
           updatedMetrics: classroomState.metrics,
           events: classroomState.events,
           classroomState,
-          memoryRefs
+          memoryRefs,
+          teacherMemoryRefs
         };
 
         observation.update({
@@ -337,6 +340,7 @@ export class ClassroomService {
             agentRunStats: classroomState.agentRunStats,
             studentMemoryTimelineCount: classroomState.studentMemoryTimeline.length,
             memoryRefCount: memoryRefs.reduce((total, ref) => total + ref.memories.length, 0),
+            teacherMemoryRefCount: teacherMemoryRefs.length,
             metrics: classroomState.metrics,
             orchestrator: orchestration
               ? {

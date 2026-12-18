@@ -39,6 +39,19 @@ import {
 } from "./lessonWorkflowClient.js";
 import { createClassroomMcpServer } from "./mcp/classroomMcp.js";
 import {
+  attachMemoryContextToMessages,
+  extractUserMemories,
+  formatMemoryContext,
+  ingestUserMemory,
+  loadUserMemoryContext,
+  mergeMemoryRefs,
+  refreshUserProfile,
+  rememberUserMemory,
+  USER_MEMORY_KINDS,
+  type UserMemoryContext,
+  type UserMemoryRef
+} from "./memory/userMemory.js";
+import {
   ClassroomService,
   ClassroomServiceError
 } from "./classroom/classroomService.js";
@@ -531,31 +544,61 @@ async function fetchAgentMemoryItems(limit = 200): Promise<AgentMemoryItem[]> {
   return Array.isArray(result?.items) ? result.items : [];
 }
 
+type MemoryProfilePayload = {
+  enabled?: boolean;
+  content?: string;
+  source?: string;
+  updatedAt?: number;
+  exists?: boolean;
+};
+
 app.get("/api/memory", async (_request, response) => {
   if (getAgentRuntimeMode() !== "python") {
-    response.json({ enabled: false, total: 0, namespaces: {}, items: [] });
+    response.json({
+      enabled: false,
+      total: 0,
+      namespaces: {},
+      kinds: {},
+      items: [],
+      settings: { enabled: false },
+      profile: { content: "", source: "empty", updatedAt: 0, exists: false }
+    });
     return;
   }
   try {
-    const [items, stats] = await Promise.all([
+    const [items, stats, profile] = await Promise.all([
       fetchAgentMemoryItems(200),
       callAgentService<{
+        enabled?: boolean;
         vector?: { enabled?: boolean; model?: string | null; embedded?: number };
-      }>("/agent/memory/stats", { timeoutMs: 8000 }).catch(() => undefined)
+      }>("/agent/memory/stats", { timeoutMs: 8000 }).catch(() => undefined),
+      callAgentService<MemoryProfilePayload>("/agent/memory/profile", { timeoutMs: 8000 }).catch(
+        () => undefined
+      )
     ]);
     const namespaces: Record<string, number> = {};
+    const kinds: Record<string, number> = {};
     for (const item of items) {
       const label = (item.namespace || []).join("/");
-      if (!label) {
-        continue;
+      if (label) {
+        namespaces[label] = (namespaces[label] || 0) + 1;
       }
-      namespaces[label] = (namespaces[label] || 0) + 1;
+      const kind = item.value?.kind || "note";
+      kinds[kind] = (kinds[kind] || 0) + 1;
     }
     response.json({
       enabled: true,
       total: items.length,
       namespaces,
+      kinds,
       items,
+      settings: { enabled: profile?.enabled !== false },
+      profile: {
+        content: typeof profile?.content === "string" ? profile.content : "",
+        source: profile?.source || "empty",
+        updatedAt: typeof profile?.updatedAt === "number" ? profile.updatedAt : 0,
+        exists: profile?.exists === true
+      },
       vector: {
         enabled: stats?.vector?.enabled === true,
         model: stats?.vector?.model ?? null,
@@ -566,6 +609,157 @@ app.get("/api/memory", async (_request, response) => {
     response.status(502).json({
       message: `长期记忆服务暂不可用：${describeAgentError(error)}`
     });
+  }
+});
+
+app.get("/api/memory/settings", async (_request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.json({ enabled: false });
+    return;
+  }
+  try {
+    const result = await callAgentService<{ enabled?: boolean }>("/agent/memory/settings", {
+      timeoutMs: 5000
+    });
+    response.json({ enabled: result?.enabled !== false });
+  } catch (error) {
+    response.status(502).json({ message: `读取记忆开关失败：${describeAgentError(error)}` });
+  }
+});
+
+app.put("/api/memory/settings", async (request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.status(409).json({ message: "长期记忆仅在 Python Agent Runtime 下启用。" });
+    return;
+  }
+  if (typeof request.body?.enabled !== "boolean") {
+    response.status(400).json({ message: "缺少 enabled 布尔值。" });
+    return;
+  }
+  try {
+    const result = await callAgentService<{ enabled?: boolean }>("/agent/memory/settings", {
+      method: "PUT",
+      body: { enabled: request.body.enabled },
+      timeoutMs: 5000
+    });
+    response.json({ enabled: result?.enabled === true });
+  } catch (error) {
+    response.status(502).json({ message: `更新记忆开关失败：${describeAgentError(error)}` });
+  }
+});
+
+app.post("/api/memory/items", async (request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.status(409).json({ message: "长期记忆仅在 Python Agent Runtime 下启用。" });
+    return;
+  }
+  const text = typeof request.body?.text === "string" ? request.body.text.trim() : "";
+  if (text.length < 4) {
+    response.status(400).json({ message: "记忆内容至少需要 4 个字符。" });
+    return;
+  }
+  const requestedKind = typeof request.body?.kind === "string" ? request.body.kind : "note";
+  const kind = (USER_MEMORY_KINDS as readonly string[]).includes(requestedKind)
+    ? requestedKind
+    : "note";
+  try {
+    const result = await rememberUserMemory({ text: text.slice(0, 240), kind, source: "manual" });
+    if (result?.stored) {
+      void refreshUserProfile();
+    }
+    response.status(result?.stored ? 201 : 200).json(result);
+  } catch (error) {
+    response.status(502).json({ message: `保存记忆失败：${describeAgentError(error)}` });
+  }
+});
+
+app.patch("/api/memory/items/:key", async (request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.status(409).json({ message: "长期记忆仅在 Python Agent Runtime 下启用。" });
+    return;
+  }
+  const namespace = parseMemoryNamespace(request.body?.namespace ?? request.query.namespace);
+  if (!namespace.length) {
+    response.status(400).json({ message: "缺少记忆命名空间。" });
+    return;
+  }
+  const text = typeof request.body?.text === "string" ? request.body.text.trim() : undefined;
+  const kind = typeof request.body?.kind === "string" ? request.body.kind.trim() : undefined;
+  if (text !== undefined && text.length < 4) {
+    response.status(400).json({ message: "记忆内容至少需要 4 个字符。" });
+    return;
+  }
+  try {
+    const result = await callAgentService<{ updated?: boolean; item?: unknown }>(
+      `/agent/memory/items/${encodeURIComponent(request.params.key)}`,
+      {
+        method: "PATCH",
+        body: {
+          namespace,
+          ...(text !== undefined ? { text } : {}),
+          ...(kind ? { kind } : {})
+        },
+        timeoutMs: 6000
+      }
+    );
+    if (namespace[0] === "user") {
+      void refreshUserProfile();
+    }
+    response.json(result);
+  } catch (error) {
+    const status = error instanceof Error && "status" in error ? Number((error as { status?: number }).status) : undefined;
+    response.status(status === 404 ? 404 : 502).json({
+      message: `更新记忆失败：${describeAgentError(error)}`
+    });
+  }
+});
+
+app.get("/api/memory/profile", async (_request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.json({ enabled: false, content: "", source: "empty", updatedAt: 0, exists: false });
+    return;
+  }
+  try {
+    const result = await callAgentService<MemoryProfilePayload>("/agent/memory/profile", {
+      timeoutMs: 6000
+    });
+    response.json(result || { content: "", source: "empty", updatedAt: 0, exists: false });
+  } catch (error) {
+    response.status(502).json({ message: `读取用户画像失败：${describeAgentError(error)}` });
+  }
+});
+
+app.put("/api/memory/profile", async (request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.status(409).json({ message: "长期记忆仅在 Python Agent Runtime 下启用。" });
+    return;
+  }
+  const content = typeof request.body?.content === "string" ? request.body.content : "";
+  try {
+    const result = await callAgentService<MemoryProfilePayload>("/agent/memory/profile", {
+      method: "PUT",
+      body: { content },
+      timeoutMs: 6000
+    });
+    response.json(result);
+  } catch (error) {
+    response.status(502).json({ message: `保存用户画像失败：${describeAgentError(error)}` });
+  }
+});
+
+app.post("/api/memory/profile/refresh", async (request, response) => {
+  if (getAgentRuntimeMode() !== "python") {
+    response.status(409).json({ message: "长期记忆仅在 Python Agent Runtime 下启用。" });
+    return;
+  }
+  try {
+    const result = await callAgentService<MemoryProfilePayload>("/agent/memory/profile/refresh", {
+      body: { force: request.body?.force === true },
+      timeoutMs: 40000
+    });
+    response.json(result);
+  } catch (error) {
+    response.status(502).json({ message: `生成用户画像失败：${describeAgentError(error)}` });
   }
 });
 
@@ -584,6 +778,9 @@ app.delete("/api/memory/items/:key", async (request, response) => {
       `/agent/memory/items/${encodeURIComponent(request.params.key)}?${memoryNamespaceQuery(namespace)}`,
       { method: "DELETE", timeoutMs: 8000 }
     );
+    if (namespace[0] === "user") {
+      void refreshUserProfile();
+    }
     response.json(result);
   } catch (error) {
     response.status(502).json({ message: `删除记忆失败：${describeAgentError(error)}` });
@@ -602,6 +799,9 @@ app.delete("/api/memory", async (request, response) => {
         `/agent/memory/namespaces?${memoryNamespaceQuery(namespace)}`,
         { method: "DELETE", timeoutMs: 8000 }
       );
+      if (namespace[0] === "user") {
+        void refreshUserProfile();
+      }
       response.json({ removed: result.removed ?? 0 });
       return;
     }
@@ -616,6 +816,9 @@ app.delete("/api/memory", async (request, response) => {
         { method: "DELETE", timeoutMs: 8000 }
       );
       removed += result.removed ?? 0;
+    }
+    if (removed > 0) {
+      void refreshUserProfile();
     }
     response.json({ removed });
   } catch (error) {
@@ -1838,7 +2041,15 @@ app.post("/api/speak-training/turn", parseSpeakAudioUpload, async (request, resp
           audioUploaded
         });
 
-        await applySpeakAiEnhancement(result, storedCitations);
+        const memoryQuery = (
+          transcript || session.segments.map((segment) => segment.text).join("\n")
+        ).slice(0, 300);
+        const memoryContext = await loadUserMemoryContext(memoryQuery);
+        const memoryText = memoryContext.enabled
+          ? formatMemoryContext(memoryContext.profile, memoryContext.items)
+          : "";
+        await applySpeakAiEnhancement(result, storedCitations, memoryText);
+        result.memoryRefs = memoryContext.enabled ? memoryContext.items : [];
 
         speakTrainingSessions.update(result.session);
         let saveError: string | undefined;
@@ -1892,10 +2103,18 @@ app.post("/api/speak-training/answer", async (request, response) => {
 
   let session = speakTrainingSessions.getOrCreate(conversationId);
   session = answerPendingSpeakQuestion(session, text, questionId);
+  const answerMemoryQuery = (
+    text + "\n" + session.segments.map((segment) => segment.text).join("\n")
+  ).slice(0, 300);
+  const answerMemory = await loadUserMemoryContext(answerMemoryQuery);
+  const answerMemoryText = answerMemory.enabled
+    ? formatMemoryContext(answerMemory.profile, answerMemory.items)
+    : "";
   try {
     const aiOptimization = await enhanceDefenseOptimizationWithAi({
       session,
-      plan: session.defenseOptimization
+      plan: session.defenseOptimization,
+      memoryContext: answerMemoryText
     });
     if (aiOptimization) {
       session.defenseOptimization = aiOptimization;
@@ -1939,7 +2158,8 @@ app.post("/api/speak-training/answer", async (request, response) => {
       : undefined,
     evaluation,
     report: session.report,
-    defenseOptimization: session.defenseOptimization
+    defenseOptimization: session.defenseOptimization,
+    memoryRefs: answerMemory.enabled ? answerMemory.items : []
   });
 });
 
@@ -1971,9 +2191,8 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
   const enableThinking = parseBoolean(body.enableThinking);
   const knowledgeBaseIds = parseStringArray(body.knowledgeBaseIds);
   const requestedTrainingType = normalizeTrainingType(body.trainingType);
-  const isKnowledgeBaseOverview = isKnowledgeBaseOverviewRequest(
-    getLastUserText(messages)
-  );
+  const lastUserText = getLastUserText(messages);
+  const isKnowledgeBaseOverview = isKnowledgeBaseOverviewRequest(lastUserText);
 
   if (messages.length === 0) {
     response.status(400).json({ message: "messages is required" });
@@ -1985,7 +2204,7 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
     {
       input: {
         messageCount: messages.length,
-        lastUserText: summarizeText(getLastUserText(messages)),
+        lastUserText: summarizeText(lastUserText),
         trainingType: requestedTrainingType,
         knowledgeBaseCount: knowledgeBaseIds.length,
         attachmentCount: getUploadedFiles(request).length
@@ -2005,7 +2224,7 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
     );
     if (!isKnowledgeBaseOverview) {
       citations = await searchKnowledge({
-        query: getLastUserText(messages),
+        query: lastUserText,
         knowledgeBaseIds,
         topK: 6
       });
@@ -2018,6 +2237,30 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
       error instanceof Error ? error.message : "上传文件解析失败，请稍后重试";
     response.status(status).json({ message });
     return;
+  }
+
+  // 豆包式用户长期记忆：显式「记住…」立即写入；按当前问题召回画像与相关记忆注入本轮对话。
+  let memoryContext: UserMemoryContext = { enabled: false, profile: "", items: [] };
+  let savedMemories: UserMemoryRef[] = [];
+  if (!isKnowledgeBaseOverview) {
+    memoryContext = await loadUserMemoryContext(lastUserText);
+    if (memoryContext.enabled && lastUserText) {
+      const ingest = await ingestUserMemory(lastUserText);
+      savedMemories = ingest.saved;
+      if (savedMemories.length) {
+        memoryContext = {
+          ...memoryContext,
+          items: mergeMemoryRefs(savedMemories, memoryContext.items)
+        };
+        void refreshUserProfile();
+      }
+    }
+    const memoryBlock = memoryContext.enabled
+      ? formatMemoryContext(memoryContext.profile, memoryContext.items)
+      : "";
+    if (memoryBlock) {
+      modelMessages = attachMemoryContextToMessages(modelMessages, memoryBlock);
+    }
   }
 
   const conversationId = body.conversationId || randomUUID();
@@ -2044,6 +2287,19 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
 
   for (const citation of citations) {
     writeSse(response, "citation", citation);
+  }
+  if (
+    memoryContext.enabled &&
+    (memoryContext.profile || memoryContext.items.length || savedMemories.length)
+  ) {
+    writeSse(response, "memory", {
+      profile: memoryContext.profile,
+      items: memoryContext.items,
+      saved: savedMemories
+    });
+  }
+  if (savedMemories.length) {
+    writeSse(response, "memory_saved", { items: savedMemories });
   }
 
   try {
@@ -2145,9 +2401,16 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
     if (evaluation) {
       writeSse(response, "evaluation", evaluation);
     }
+    // 回答结束后后台提炼用户记忆（本地模型，不阻塞对话与 done 事件）。
+    if (memoryContext.enabled && !isKnowledgeBaseOverview && lastUserText && assistantContent.trim()) {
+      const conversationText = `用户：${lastUserText}\n助手：${assistantContent}`.slice(0, 2200);
+      void extractUserMemories(conversationText).catch(() => undefined);
+    }
     writeSse(response, "done", {
       conversationId,
       evaluation,
+      memoryRefs: memoryContext.items,
+      memorySaved: savedMemories,
       thinkingText: enableThinking ? thinkingContent || undefined : undefined
     });
   } catch (error) {
@@ -2237,9 +2500,21 @@ speakRealtimeServer.on("connection", (socket) => {
           durationSec,
           citations: lastCitations
         });
-        await applySpeakAiEnhancement(result, lastCitations);
+        const realtimeMemoryQuery = (
+          trimmedText || session.segments.map((segment) => segment.text).join("\n")
+        ).slice(0, 300);
+        const realtimeMemory = await loadUserMemoryContext(realtimeMemoryQuery);
+        const realtimeMemoryText = realtimeMemory.enabled
+          ? formatMemoryContext(realtimeMemory.profile, realtimeMemory.items)
+          : "";
+        await applySpeakAiEnhancement(result, lastCitations, realtimeMemoryText);
+        result.memoryRefs = realtimeMemory.enabled ? realtimeMemory.items : [];
         session = speakTrainingSessions.update(result.session);
-        sendSpeakRealtimeEvent(socket, { type: "session", session });
+        sendSpeakRealtimeEvent(socket, {
+          type: "session",
+          session,
+          memoryRefs: result.memoryRefs
+        });
         sendSpeakRealtimeEvent(socket, {
           type: "stage_update",
           currentStage: result.currentStage,
@@ -2547,13 +2822,15 @@ async function saveSpeakTrainingResult(
 
 async function applySpeakAiEnhancement(
   result: SpeakTrainingTurnResult,
-  citations: StoredCitation[]
+  citations: StoredCitation[],
+  memoryContext = ""
 ) {
   try {
     const enhancement = await generateSpeakAiEnhancement({
       session: result.session,
       report: result.report,
-      citations
+      citations,
+      memoryContext
     });
 
     if (!enhancement) {
@@ -3337,11 +3614,13 @@ function applyPythonLessonStep(
       if (typeof step.hits === "number") {
         const external = typeof step.externalHits === "number" ? step.externalHits : 0;
         const externalNote = external > 0 ? `（含 ${external} 条外部 MCP 教研资料）` : "";
+        const memories = typeof step.memories === "number" ? step.memories : 0;
+        const memoryNote = memories > 0 ? `，已参考 ${memories} 条你的长期记忆` : "";
         tracker.detail(
           "py-retrieve",
-          step.hits > 0
+          (step.hits > 0
             ? `检索到 ${step.hits} 条参考依据${externalNote}`
-            : "知识库未命中，将依据通用教学法撰写"
+            : "知识库未命中，将依据通用教学法撰写") + memoryNote
         );
       }
       tracker.emit("py-retrieve");
@@ -3708,7 +3987,8 @@ async function streamLessonPlanRequest(
           citations,
           evaluation,
           comparison,
-          review: workflowMeta?.review
+          review: workflowMeta?.review,
+          memoryRefs: workflowMeta?.memoryRefs || []
         });
 
         observation.update({
@@ -4424,6 +4704,8 @@ function writeSse(
     | "metrics"
     | "artifact"
     | "citation"
+    | "memory"
+    | "memory_saved"
     | "evaluation"
     | "evaluation_error"
     | "done"

@@ -281,6 +281,8 @@ export type SpeakTrainingTurnResult = {
     text: string;
   }>;
   session: SpeakTrainingSessionState;
+  /** 本轮说课 AI 增强参考的用户长期记忆（画像 / 偏好） */
+  memoryRefs?: Array<{ key?: string; text: string; kind?: string }>;
 };
 
 export type SpeakRealtimeClientEvent =
@@ -319,7 +321,11 @@ export type SpeakRealtimeClientEvent =
     };
 
 export type SpeakRealtimeServerEvent =
-  | { type: "session"; session: SpeakTrainingSessionState }
+  | {
+      type: "session";
+      session: SpeakTrainingSessionState;
+      memoryRefs?: Array<{ key?: string; text: string; kind?: string }>;
+    }
   | { type: "transcript_delta"; text: string }
   | { type: "asr_delta"; text: string; final: boolean; provider: "iflytek" }
   | {
@@ -842,7 +848,7 @@ export function processSpeakTrainingTurn(input: {
   retrainTitle?: string;
   citations?: StoredCitation[];
   audioUploaded?: boolean;
-}) {
+}): SpeakTrainingTurnResult {
   const session = ensureSessionShape(input.session);
   const previousReport = session.report;
   const originalSegment = input.reRecordOfSegmentId

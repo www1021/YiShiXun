@@ -14,6 +14,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from .agent import A2AProtocolError, LessonReviewAgent, build_agent_card
+from .team import (
+    SUB_SKILL_IDS,
+    TEAM_SKILL_ID,
+    TeamOrchestrator,
+    build_team_agent_skills,
+)
 
 router = APIRouter(tags=["a2a"])
 
@@ -36,13 +42,37 @@ def _agent(request: Request) -> LessonReviewAgent:
     return agent
 
 
+def _team(request: Request) -> TeamOrchestrator | None:
+    agent = getattr(request.app.state, "a2a_team", None)
+    return agent if isinstance(agent, TeamOrchestrator) else None
+
+
+def _message_skill(params: dict[str, Any]) -> str:
+    message = params.get("message")
+    parts = message.get("parts") if isinstance(message, dict) else None
+    if not isinstance(parts, list):
+        return ""
+    for part in parts:
+        if isinstance(part, dict) and str(part.get("kind") or "").lower() == "data":
+            data = part.get("data")
+            if isinstance(data, dict) and data.get("skill"):
+                return str(data["skill"])
+    return ""
+
+
 @router.get("/.well-known/agent-card.json")
 async def agent_card(request: Request) -> dict[str, Any]:
     _agent(request)
     settings = getattr(request.app.state, "settings", None)
     configured = str(getattr(settings, "agent_a2a_public_url", "") or "").strip().rstrip("/")
     public_url = configured or str(request.base_url).rstrip("/")
-    return build_agent_card(public_url)
+    card = build_agent_card(public_url)
+    if _team(request) is not None:
+        card["skills"] = list(card.get("skills") or []) + build_team_agent_skills()
+        card["description"] += (
+            " 同时提供主对话多智能体协同：学情分析、教研评审、资源检索三个子智能体并行工作并聚合。"
+        )
+    return card
 
 
 def _rpc_result(request_id: Any, result: Any) -> dict[str, Any]:
@@ -80,13 +110,21 @@ async def a2a_rpc(request: Request) -> dict[str, Any]:
 
     try:
         if method == "message/send":
-            task = await agent.handle_message_send(params)
+            skill = _message_skill(params)
+            team = _team(request)
+            if team is not None and skill in (TEAM_SKILL_ID, *SUB_SKILL_IDS):
+                task = await team.handle_message_send(params)
+            else:
+                task = await agent.handle_message_send(params)
             return _rpc_result(request_id, task)
         if method == "tasks/get":
             task_id = _task_id_from(params)
             if not task_id:
                 return _rpc_error(request_id, INVALID_PARAMS, "Invalid params: 缺少任务 id")
             task = agent.get_task(task_id)
+            team = _team(request)
+            if task is None and team is not None:
+                task = team.get_task(task_id)
             if task is None:
                 return _rpc_error(
                     request_id, TASK_NOT_FOUND, "Task not found", {"taskId": task_id}

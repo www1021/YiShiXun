@@ -13007,3 +13007,97 @@ button {
   font-weight: 600;
   line-height: 1.5;
 }
+
+.message-team-card {
+  display: block;
+  margin-top: 8px;
+  padding: 8px 11px;
+  border: 1px solid rgba(118, 96, 168, 0.28);
+  border-radius: 12px;
+  background: rgba(247, 244, 253, 0.85);
+  color: #4c3f70;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.message-team-card > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 650;
+}
+
+.message-team-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.message-team-card > summary small {
+  margin-left: auto;
+  color: #7a6b9d;
+  font-weight: 600;
+}
+
+.team-subtask-list {
+  list-style: none;
+  margin: 9px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.team-subtask {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.team-subtask-state {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: #b9aed4;
+}
+
+.team-subtask-working .team-subtask-state {
+  background: #d99a3c;
+}
+
+.team-subtask-completed .team-subtask-state {
+  background: #3f9c76;
+}
+
+.team-subtask-failed .team-subtask-state {
+  background: #d05d5d;
+}
+
+.team-subtask > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.team-subtask strong {
+  font-weight: 650;
+}
+
+.team-subtask p {
+  margin: 2px 0 0;
+  color: #615680;
+  font-weight: 500;
+}
+
+.team-subtask > small {
+  color: #7a6b9d;
+  white-space: nowrap;
+}
+
+.team-error {
+  margin: 8px 0 0;
+  color: #a54a4a;
+}

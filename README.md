@@ -107,6 +107,7 @@ flowchart LR
 | 记忆：开 vs 关 | 10 轮 × 2 重复（20 样本），独立评委 `qwen2.5:14b` | 注入 20/20 轮，盲评开记忆 **12:8**（p≈0.50 不显著）、延迟无显著差异（9.51s vs 9.16s）；开记忆时沉默学生出现 3 次 silent（关 0 次），体现“强化画像”的双刃性 |
 | Prompt 版本：调度 v0→v1 / 评审 v1→v2 | 调度 3 主题 × 4 轮 × 2 重复；评审 3 课题 | 调度：每轮平均回应 1.29→**2.0** 人、会话类型覆盖 3.5→**4.83**、`off_topic` 占比 41.9%→**16.7%**；评审：打分 85/85/85→**82/80/82** 且 3/3 给出具体问题（详见[实验 05](docs/experiments/05-prompt-versions.md)） |
 | 用户长期记忆：解析 / 抽取 / 注入 | 显式解析 34 条 golden；7B 抽取 20 段对话标注集；真实 BFF 主对话 4 题 × 开关 | 显式解析 **34/34**、负例零误触发；7B 抽取对话召回 **92.9%**、条目有效 **93.8%**、噪声误抽 20%、kind 80%（修正 `confidence:0.0` 示例后 16/16 入库）；主对话 A/B 有记忆 **4/4** 命中、关闭开关 **0/4** 注入（详见[实验 06](docs/experiments/06-user-memory.md)） |
+| 链路延迟与主对话 A2A 多智能体 | 真实 BFF 分阶段计时；复杂教学问题触发三个子智能体并行 | 主对话体感解锁（answer_ready）由 ~30s 降至 **9.1s**（训练评价异步化，不降质量）；协同触发时三子智能体 **0.25s 内同时 working**、21–30s 聚合完成，简单问题 0 次触发；代价是触发轮 answer_ready 约 65–74s（详见[实验 07](docs/experiments/07-chat-team.md)） |
 
 <details>
 <summary>测试与实验覆盖</summary>
@@ -173,6 +174,10 @@ npm run a2a:demo -- --via-bff                     # 经 Node BFF 调用，并写
 # 用户长期记忆评测（解析 / 抽取 / 注入检查 + 主对话真实链路 A/B，需本机 Ollama）
 npm run eval:user-memory                          # 约 5 分钟；只跑确定性部分：uv run --directory agent-service python scripts/user_memory_eval.py --skip-llm
 
+# 链路延迟 profiling + 主对话 A2A 多智能体协同（需本机 Ollama）
+npm run profile:latency                           # 全链路分阶段耗时；--chat-only 只测主对话
+npm run eval:chat-team                            # 复杂问题触发三个子智能体并行 + SSE 进度 + 运行记录断言
+
 # 集成测试（需真实环境）
 RAG_QDRANT_INTEGRATION=1 uv run --directory agent-service pytest tests/test_qdrant_integration.py
 MCP_NODE_INTEGRATION=1   uv run --directory agent-service pytest tests/test_mcp_client.py   # Node /mcp 联调
@@ -224,7 +229,7 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 ## 文档
 
 - [架构设计](docs/architecture.md)：架构图、课堂时序图、接口清单、配置与取舍
-- [实验复盘](docs/experiments/)：[RAG 2.0](docs/experiments/01-rag.md) · [课堂多智能体](docs/experiments/02-classroom-multiagent.md) · [备课工作流](docs/experiments/03-lesson-workflow.md) · [长期记忆](docs/experiments/04-memory.md) · [Prompt 版本 A/B](docs/experiments/05-prompt-versions.md) · [用户记忆评测](docs/experiments/06-user-memory.md)
+- [实验复盘](docs/experiments/)：[RAG 2.0](docs/experiments/01-rag.md) · [课堂多智能体](docs/experiments/02-classroom-multiagent.md) · [备课工作流](docs/experiments/03-lesson-workflow.md) · [长期记忆](docs/experiments/04-memory.md) · [Prompt 版本 A/B](docs/experiments/05-prompt-versions.md) · [用户记忆评测](docs/experiments/06-user-memory.md) · [延迟 profiling 与主对话多智能体协同](docs/experiments/07-chat-team.md)
 - [面试一页纸](docs/interview-notes.md)：项目亮点、技术选型与诚实边界
 - [Agent 改造规划](docs/agent-upgrade-plan.md)：目标架构、里程碑与指标
 
@@ -236,7 +241,7 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 - 多用户隔离基于**匿名身份**而非登录鉴权：前端首次访问写入 `ysx_uid` cookie（BFF 同时接受 `X-User-Id` 请求头），记忆 / 画像 / 开关 / 学生表现记忆按该 id 隔离；清空 cookie 即视为新用户、原数据仍留在库中；匿名 id 可被伪造，不可当作访问控制，请勿直接暴露公网；
 - 本地 7B 模型纯文本约 0.6–0.65s/字，长会话摘要与高并发未压测；本地 Ollama 不返回 token 用量，运行诊断页对 Python 运行显示「—」；教案 draft/revise 单次可能接近 30s，已单独放宽到 90s（`AGENT_LESSON_LLM_TIMEOUT_S`）；
 - 第三方 MCP 资料已接入课堂 / 教案 retrieve 节点，但自动接入目前面向 Filesystem 类 MCP（需支持 `directory_tree` / `read_text_file`），只读取文本类文件（md / txt / json / csv / yaml），不支持 PDF / 图片；资料不写入 RAG 索引，每次检索按需读取并缓存 30s；Filesystem MCP 默认 `--read-only` 只读挂载示例目录；
-- A2A 教研评审 Agent 是协议最小演示：Agent Card + JSON-RPC `message/send` / `tasks/get`，支持同步或非阻塞轮询；Task 存内存（TTL 1h，服务重启即清空），不支持 streaming / push notification / 取消任务，也不在课堂 / 教案主链路中；
+- A2A 教研评审 Agent + 主对话多智能体协同：Agent Card + JSON-RPC `message/send` / `tasks/get`，支持同步或非阻塞轮询；三个子智能体是**同一服务内的独立 A2A Task**（共享内存 TaskStore，TTL 1h、重启清空），不是跨进程远程 Agent；不支持 streaming / push notification / 取消任务。协同由确定性启发式触发，触发轮本地 7B 延迟显著升高（见实验 07），简单问题不触发；课堂 / 教案主链路仍未走 A2A；
 - `/mcp`、`/api/mcp/*`、`/a2a`、`/.well-known/agent-card.json`、`/api/a2a/*` 与 `/api/classroom/control` 为本地开发 / 演示端点，当前未接入鉴权，请勿直接暴露公网。
 
 ## 贡献与许可

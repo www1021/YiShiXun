@@ -25,6 +25,7 @@
 - `docs/experiments/03-lesson-workflow.md`：备课条件回环 + SSE + 真实模型 A/B——7B 自评时阈值 80 从不触发修订、阈值 85 盲评单次 2:1 闭环；扩到 5 课题 × 2 重复并换独立评委 `qwen2.5:14b` 后闭环 7:3 胜、均分 82.8→85.3，但耗时 3.1 倍、n=10 符号检验 p≈0.34 不显著，且评委 reason 有与分数不一致的样本 → 如实记录为“依赖评委的正向信号”，默认阈值保留 80；
 - `docs/experiments/04-memory.md`：学生表现记忆写入/去重/淘汰/召回设计 + 真实开/关 A/B（10 轮 × 2 重复 = 20 样本，独立 14B 评委盲评 12:8、p≈0.50 不显著，延迟无差异）；
 - `docs/experiments/05-prompt-versions.md`：Prompt 版本 A/B——调度提示词 v0→v1（每轮平均回应 1.29→2.0 人、类型覆盖 3.5→4.83、off_topic 41.9%→16.7%）；评审提示词 v1→v2（打分 85/85/85→82/80/82、3/3 给出具体问题）；
+- `docs/experiments/07-chat-team.md`：延迟 profiling + 主对话 A2A 多智能体协同——先量出主对话体感瓶颈是「回答后同步等 25s 本地评委」而非生成，改 `answer_ready` 提前解锁后体感 30s→9.1s（评价异步化、质量不变）；再把 A2A 从单评审 Agent 扩成编排 Agent + 三个子智能体（学情 / 评审 / 资源）`asyncio.gather` 真并行，复杂问题自动触发、SSE 进度前端可见、运行诊断留痕；实测三子智能体 0.25s 内同时 working、简单问题 0 次触发；诚实边界：触发轮 answer_ready 约 65–74s，子智能体是同服务内 A2A Task 而非跨进程 Agent；
 - `docs/experiments/06-user-memory.md`：豆包式用户长期记忆可复现评测——显式解析 34/34（零误触发）、7B 抽取 20 段对话（召回 92.9% / 条目有效 93.8% / 噪声误抽 20% / kind 80%）、四条链路注入检查 6/6、主对话真实 BFF A/B 有记忆 4/4 命中 vs 关闭 0/4；脚本 `agent-service/scripts/user_memory_eval.py`、`scripts/experiments/user_memory_chat_ab.mjs`；
 - `docs/architecture.md`：mermaid 架构图 + 一轮课堂时序图 + 接口清单 + 运行方式；
 - 评测：`evals/` 四套 promptfoo 配置（judge / orchestrator 6 例 / rag / tool），均通过 `promptfoo validate`；`scripts/rag_eval.py`、`scripts/experiments/classroom_ab.ts`、`agent-service/scripts/{classroom_judge,lesson_ab,memory_ab,user_memory_eval}.py`、`scripts/experiments/user_memory_chat_ab.mjs` 可复现全部指标。
@@ -34,7 +35,7 @@
 - 真实模型 A/B 已扩样本并用独立 14B 评委，但均未达统计显著，只能当方向性信号：**课堂** 24 轮盲评 python 14:10（p≈0.54）且更快（19.7s vs 32.6s），node 覆盖面/事件更丰富；**备课反思闭环** 5 课题 × 2 重复盲评 7:3（82.8→85.3，p≈0.34）但耗时 3.1 倍；**记忆** 20 样本盲评 12:8（p≈0.50）、延迟无差异。且评委与生成模型同属 Qwen 系列、评委理由文本较模板化。结论都如实写进实验文档，不宣称未验证的收益；
 - 教案 generate / refine（含流式 SSE 节点进度）都已走 Python LangGraph 工作流，失败回退 Node 链；
 - 学生表现记忆按 `student_type/<uid>/<type>` 聚合而非学生个体；用户长期记忆按匿名 `user/<uid>` 隔离（不是登录鉴权，清 cookie 即新用户）；7B 后台抽取仍有噪声（20 段标注集：噪声误抽 20%、kind 80%、漏抽「我们学校用北师大版教材」这类表达）；用户记忆注入效果目前只做了主对话 A/B（4 题），教案/课堂只验证了提示词注入，说课未做生成 A/B；
-- 本地 7B 模型纯文本一轮约 0.6–0.65s/字（一轮课堂 8–20s，主对话 30–40s），长会话摘要、真实 3 人并行与 20+ 轮对话未压测；
+- 本地 7B 模型纯文本一轮约 0.6–0.65s/字（一轮课堂 8–20s，主对话普通问答解锁约 9s、done 约 39s），长会话摘要、真实 3 人并行与 20+ 轮对话未压测；主对话多智能体协同触发轮体感约 65s（本地 7B 跑三路子智能体 + 长回答），是用延迟换多角度依据的显式取舍，可一键关闭；
 
 ## 5. 如果被追问“你会怎么继续做”
 

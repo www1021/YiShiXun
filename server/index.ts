@@ -24,7 +24,9 @@ import type { AgentTraceStep } from "./ai/toolLoop.js";
 import {
   extractLessonReview,
   fetchAgentCard,
-  sendA2aLessonReview
+  runA2aTeam,
+  sendA2aLessonReview,
+  shouldUseTeamCollaboration
 } from "./a2a/a2aClient.js";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
@@ -2341,6 +2343,122 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
     writeSse(response, "memory_saved", { items: savedMemories });
   }
 
+  // A2A 多智能体协同：复杂教学问题自动触发，三个子智能体并行工作，进度经 SSE 推送。
+  let teamResult:
+    | {
+        taskId: string;
+        state: string;
+        context: string;
+        subtasks: Array<{ skill?: string; state?: string; latencyMs?: number }>;
+        latencyMs: number;
+        error?: string;
+      }
+    | undefined;
+  const useTeam =
+    !isKnowledgeBaseOverview &&
+    getAgentRuntimeMode() === "python" &&
+    shouldUseTeamCollaboration(lastUserText);
+  if (useTeam) {
+    const teamStartedAt = Date.now();
+    try {
+      const result = await runA2aTeam(
+        { question: lastUserText, userId: getCurrentUserId() || "default" },
+        {
+          timeoutMs: Number(process.env.AGENT_A2A_CHAT_TIMEOUT_MS || 120000),
+          onProgress(event) {
+            // 终态由下方 final 事件统一推送，避免重复。
+            if (event.state === "completed" || event.state === "failed") {
+              return;
+            }
+            writeSse(response, "agent_event", {
+              taskId: event.taskId,
+              state: event.state,
+              subtasks: event.subtasks.map((item) => ({
+                skill: item.skill,
+                name: item.name,
+                state: item.state,
+                summary: item.summary,
+                latencyMs: item.latencyMs
+              }))
+            });
+          }
+        }
+      );
+      teamResult = {
+        taskId: result.taskId,
+        state: result.state,
+        context: result.context,
+        subtasks: result.subtasks,
+        latencyMs: result.latencyMs
+      };
+      if (result.context) {
+        modelMessages = attachMemoryContextToMessages(
+          modelMessages,
+          `【多智能体协同分析（学情 / 教研评审 / 资源检索并行产出，供你组织回答时参考；不要逐字照抄）】\n${result.context}`
+        );
+      }
+      const teamOk = result.state === "completed";
+      const steps: AgentTraceStep[] = [
+        {
+          index: 0,
+          type: "tool",
+          ok: teamOk,
+          latencyMs: result.latencyMs,
+          toolName: "a2a.chat_team",
+          resultPreview: `task ${result.taskId} · state=${result.state} · subagents=${result.subtasks.length}`
+        },
+        ...pythonTraceToAgentSteps(
+          result.trace.map((step) => ({ ...step, node: step.node || "a2a.step" }))
+        )
+      ];
+      recordAgentRun({
+        task: "a2a.chat_team",
+        provider: "python-agent",
+        model: "local",
+        ok: teamOk,
+        stoppedBy: teamOk ? "completed" : "error",
+        steps,
+        toolCallCount: 1 + result.subtasks.length,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        latencyMs: Date.now() - teamStartedAt,
+        error: teamOk ? undefined : `A2A 协同任务状态 ${result.state}`
+      });
+      writeSse(response, "agent_event", {
+        taskId: result.taskId,
+        state: teamOk ? "completed" : "failed",
+        final: true,
+        context: result.context.slice(0, 600),
+        subtasks: result.subtasks.map((item) => ({
+          skill: item.skill,
+          name: item.name,
+          state: item.state,
+          summary: item.summary,
+          latencyMs: item.latencyMs
+        })),
+        latencyMs: Date.now() - teamStartedAt
+      });
+    } catch (teamError) {
+      const message =
+        teamError instanceof Error ? teamError.message : "多智能体协同失败";
+      teamResult = {
+        taskId: "",
+        state: "failed",
+        context: "",
+        subtasks: [],
+        latencyMs: Date.now() - teamStartedAt,
+        error: message
+      };
+      writeSse(response, "agent_event", {
+        state: "failed",
+        final: true,
+        message,
+        latencyMs: Date.now() - teamStartedAt
+      });
+    }
+  }
+
   try {
     let artifactRequests: unknown[] = [];
 
@@ -2405,6 +2523,9 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
       artifacts: artifacts.map(toStoredArtifact),
       citations: citations.map(toStoredCitation)
     });
+    // 回答与引用已落库：先通知前端结束生成态。训练评价（本地 7B 约 25s）继续计算，
+    // 随后以 evaluation / evaluation_error 事件推送，不阻塞用户继续输入下一条。
+    writeSse(response, "answer_ready", { conversationId });
     try {
       evaluation = await createTrainingEvaluation({
         conversationId,
@@ -2450,6 +2571,14 @@ app.post("/api/chat/stream", parseChatUpload, async (request, response) => {
       evaluation,
       memoryRefs: memoryContext.items,
       memorySaved: savedMemories,
+      team: teamResult
+        ? {
+            taskId: teamResult.taskId,
+            state: teamResult.state,
+            latencyMs: teamResult.latencyMs,
+            subtasks: teamResult.subtasks
+          }
+        : undefined,
       thinkingText: enableThinking ? thinkingContent || undefined : undefined
     });
   } catch (error) {
@@ -4748,12 +4877,18 @@ function writeSse(
     | "citation"
     | "memory"
     | "memory_saved"
+    | "agent_event"
+    | "answer_ready"
     | "evaluation"
     | "evaluation_error"
     | "done"
     | "error",
   data: unknown
 ) {
+  // 客户端可能在 answer_ready 后发起下一条并中止本请求；评价等后续事件到达时连接已关闭。
+  if (response.writableEnded || response.destroyed) {
+    return;
+  }
   response.write(`event: ${event}\n`);
   response.write(`data: ${JSON.stringify(data)}\n\n`);
 }

@@ -23,6 +23,7 @@ import {
   Layers3,
   MessageCircleQuestion,
   Mic,
+  Network,
   NotebookPen,
   Paperclip,
   Pause,
@@ -68,11 +69,36 @@ type MemoryRef = {
   duplicate?: boolean;
 };
 
+const SUB_AGENT_LABELS: Record<string, string> = {
+  student_analyst: "学情分析子智能体",
+  lesson_critic: "教研评审子智能体",
+  resource_scout: "资源检索子智能体"
+};
+
+type TeamSubtaskView = {
+  skill?: string;
+  name?: string;
+  state?: string;
+  summary?: string;
+  latencyMs?: number;
+};
+
+type TeamCollaborationView = {
+  taskId?: string;
+  state?: string;
+  final?: boolean;
+  context?: string;
+  message?: string;
+  latencyMs?: number;
+  subtasks?: TeamSubtaskView[];
+};
+
 type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
   attachments?: Attachment[];
+  team?: TeamCollaborationView;
   memoryRefs?: MemoryRef[];
   memorySaved?: MemoryRef[];
   status?: "generating" | "done" | "error";
@@ -874,6 +900,7 @@ type StreamDonePayload = {
   review?: LessonReviewSummary;
   memoryRefs?: MemoryRef[];
   memorySaved?: MemoryRef[];
+  team?: TeamCollaborationView;
 };
 
 type StreamPhasePayload = Partial<GenerationThinkingProgress> & {
@@ -2295,6 +2322,40 @@ function Conversation({
                   </details>
                 ))}
               </div>
+            ) : null}
+            {message.role === "assistant" && message.team?.subtasks?.length ? (
+              <details className="message-team-card" open={!message.team.final}>
+                <summary>
+                  <Network size={15} strokeWidth={2.1} />
+                  <span>
+                    多智能体协同 · {message.team.subtasks.filter((item) => item.state === "completed").length}/
+                    {message.team.subtasks.length} 个子智能体完成
+                  </span>
+                  {message.team.latencyMs ? (
+                    <small>{(message.team.latencyMs / 1000).toFixed(1)}s</small>
+                  ) : null}
+                </summary>
+                <ul className="team-subtask-list">
+                  {message.team.subtasks.map((item, index) => (
+                    <li
+                      className={`team-subtask team-subtask-${item.state || "submitted"}`}
+                      key={`${item.skill || "agent"}-${index}`}
+                    >
+                      <span className="team-subtask-state" aria-hidden="true" />
+                      <div>
+                        <strong>{item.name || SUB_AGENT_LABELS[item.skill || ""] || "子智能体"}</strong>
+                        {item.summary ? <p>{item.summary}</p> : null}
+                      </div>
+                      {typeof item.latencyMs === "number" && item.latencyMs > 0 ? (
+                        <small>{(item.latencyMs / 1000).toFixed(1)}s</small>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+                {message.team.state === "failed" && message.team.message ? (
+                  <p className="team-error">{message.team.message}</p>
+                ) : null}
+              </details>
             ) : null}
             {message.role === "assistant" && message.memorySaved?.length ? (
               <div className="message-memory-saved" aria-live="polite">
@@ -6978,6 +7039,8 @@ async function readChatStream(
     onThinkingDelta: (content: string) => void;
     onPhase?: (phase: StreamPhasePayload) => void;
     onMetrics: (thinkingSeconds: number) => void;
+    onAnswerReady?: (payload: { conversationId?: string }) => void;
+    onTeamEvent?: (event: TeamCollaborationView) => void;
     onArtifact: (artifact: ChatArtifact) => void;
     onCitation: (citation: KnowledgeCitation) => void;
     onEvaluation: (evaluation: TrainingEvaluation) => void;
@@ -7043,6 +7106,8 @@ function handleChatStreamEvent(
     onThinkingDelta: (content: string) => void;
     onPhase?: (phase: StreamPhasePayload) => void;
     onMetrics: (thinkingSeconds: number) => void;
+    onAnswerReady?: (payload: { conversationId?: string }) => void;
+    onTeamEvent?: (event: TeamCollaborationView) => void;
     onArtifact: (artifact: ChatArtifact) => void;
     onCitation: (citation: KnowledgeCitation) => void;
     onEvaluation: (evaluation: TrainingEvaluation) => void;
@@ -7200,6 +7265,17 @@ function handleChatStreamEvent(
     );
   }
 
+  if (streamEvent.event === "agent_event") {
+    handlers.onTeamEvent?.(payload as TeamCollaborationView);
+  }
+
+  if (streamEvent.event === "answer_ready") {
+    handlers.onAnswerReady?.({
+      conversationId:
+        typeof payload.conversationId === "string" ? payload.conversationId : undefined
+    });
+  }
+
   if (streamEvent.event === "done") {
     const donePayload = payload as typeof payload & StreamDonePayload;
 
@@ -7213,7 +7289,8 @@ function handleChatStreamEvent(
       evaluation: donePayload.evaluation,
       review: donePayload.review,
       memoryRefs: donePayload.memoryRefs,
-      memorySaved: donePayload.memorySaved
+      memorySaved: donePayload.memorySaved,
+      team: donePayload.team
     });
   }
 
@@ -10754,6 +10831,40 @@ function App() {
             )
           );
         },
+        onTeamEvent(event) {
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === assistantId
+                ? {
+                    ...message,
+                    team: {
+                      ...(message.team || {}),
+                      ...event,
+                      subtasks:
+                        event.subtasks || event.final
+                          ? event.subtasks || message.team?.subtasks
+                          : message.team?.subtasks
+                    }
+                  }
+                : message
+            )
+          );
+        },
+        onAnswerReady(ready) {
+          // 回答已落库；训练评价仍在本地模型计算，先解除输入阻塞，评价稍后经 evaluation 事件更新。
+          if (ready.conversationId) {
+            completedConversationId = ready.conversationId;
+          }
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === assistantId ? { ...message, status: "done" } : message
+            )
+          );
+          if (activeRequestRef.current === abortController) {
+            setIsGenerating(false);
+          }
+          void visibleTextStreamer.flush();
+        },
         onArtifact(artifact) {
           setMessages((current) =>
             current.map((message) =>
@@ -10818,7 +10929,19 @@ function App() {
           );
         },
         onDone(payload) {
+          if (activeRequestRef.current !== abortController) {
+            return;
+          }
           completedConversationId = payload.conversationId;
+          if (payload.team) {
+            setMessages((current) =>
+              current.map((message) =>
+                message.id === assistantId
+                  ? { ...message, team: { ...(message.team || {}), ...payload.team } }
+                  : message
+              )
+            );
+          }
           if (payload.memoryRefs?.length || payload.memorySaved?.length) {
             setMessages((current) =>
               current.map((message) =>
@@ -10861,6 +10984,9 @@ function App() {
       if (abortController.signal.aborted) {
         return;
       }
+      if (activeRequestRef.current !== abortController) {
+        return;
+      }
 
       const message =
         error instanceof Error
@@ -10874,10 +11000,12 @@ function App() {
         )
       );
     } finally {
-      if (activeRequestRef.current === abortController) {
+      const isCurrentRequest = activeRequestRef.current === abortController;
+      if (isCurrentRequest) {
         activeRequestRef.current = null;
+        // 若 answer_ready 已提前解锁，这里不重复切换状态；否则兜底解锁。
+        setIsGenerating(false);
       }
-      setIsGenerating(false);
     }
   }
 

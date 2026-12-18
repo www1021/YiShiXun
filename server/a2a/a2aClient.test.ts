@@ -6,7 +6,9 @@ import {
   buildLessonReviewMessage,
   extractLessonReview,
   fetchAgentCard,
+  runA2aTeam,
   sendA2aLessonReview,
+  shouldUseTeamCollaboration,
   type A2aTask
 } from "./a2aClient.js";
 
@@ -198,6 +200,111 @@ test("A2A JSON-RPC 错误与缺失 result 会抛出可读错误", async () => {
     },
     async () => {
       await assert.rejects(() => fetchAgentCard(), /A2A Agent Card 格式不正确/);
+    }
+  );
+});
+
+test("shouldUseTeamCollaboration: 简单问答不触发，复杂教学问题触发", () => {
+  delete process.env.AGENT_A2A_CHAT_TEAM_ENABLED;
+  assert.equal(shouldUseTeamCollaboration("你好"), false);
+  assert.equal(shouldUseTeamCollaboration("1+1等于几？"), false);
+  assert.equal(shouldUseTeamCollaboration("帮我写一份《分数的意义》的教案"), true);
+  assert.equal(shouldUseTeamCollaboration("让几个老师一起看看这个问题"), true);
+  assert.equal(shouldUseTeamCollaboration("请分析一下这首诗表达了什么情感"), false);
+  process.env.AGENT_A2A_CHAT_TEAM_ENABLED = "0";
+  assert.equal(shouldUseTeamCollaboration("帮我设计一个课堂导入活动"), false);
+  delete process.env.AGENT_A2A_CHAT_TEAM_ENABLED;
+});
+
+test("runA2aTeam: 非阻塞提交、轮询进度并解析聚合 artifact", async () => {
+  const progress: Array<{ state: string; skills: string[] }> = [];
+  let taskGets = 0;
+  await withServer(
+    (_req, res, body) => {
+      {
+        const payload = JSON.parse(body || "{}") as {
+          method?: string;
+          params?: { id?: string };
+        };
+        res.setHeader("content-type", "application/json");
+        if (payload.method === "message/send") {
+          res.end(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: "req-test",
+              result: {
+                id: "task-team-1",
+                kind: "task",
+                status: { state: "submitted" },
+                metadata: {
+                  subtasks: [{ skill: "student_analyst", state: "submitted" }]
+                }
+              }
+            })
+          );
+          return;
+        }
+        taskGets += 1;
+        const done = taskGets >= 2;
+        res.end(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: "req-test",
+            result: {
+              id: "task-team-1",
+              kind: "task",
+              status: { state: done ? "completed" : "working" },
+              metadata: {
+                subtasks: done
+                  ? [
+                      { skill: "student_analyst", state: "completed", summary: "六年级" },
+                      { skill: "lesson_critic", state: "completed" },
+                      { skill: "resource_scout", state: "completed" }
+                    ]
+                  : [{ skill: "student_analyst", state: "working" }],
+                trace: [{ node: "subagent.student_analyst", ok: true, latencyMs: 12 }]
+              },
+              artifacts: done
+                ? [
+                    {
+                      parts: [
+                        {
+                          kind: "data",
+                          data: {
+                            summary: "聚合结论",
+                            context: "学情：六年级\n依据：课标",
+                            subagents: { student_analyst: { source: "llm" } }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                : []
+            }
+          })
+        );
+      }
+    },
+    async () => {
+      const result = await runA2aTeam(
+        { question: "帮我设计分数教案", userId: "u_test" },
+        {
+          pollIntervalMs: 5,
+          onProgress(event) {
+            progress.push({
+              state: event.state,
+              skills: event.subtasks.map((item) => item.skill || "")
+            });
+          }
+        }
+      );
+      assert.equal(result.taskId, "task-team-1");
+      assert.equal(result.state, "completed");
+      assert.match(result.context, /六年级/);
+      assert.equal(result.subagents.student_analyst?.source, "llm");
+      assert.equal(result.trace.length, 1);
+      assert.ok(progress.length >= 2);
+      assert.equal(progress.at(-1)?.skills.length, 3);
     }
   );
 });

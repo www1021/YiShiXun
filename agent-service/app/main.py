@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from .a2a import create_a2a_agent
+from .a2a import create_a2a_agent, create_team_orchestrator
 from .a2a import router as a2a_router
 from .agents.router import router as classroom_router
 from .config import get_settings
@@ -86,6 +86,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         memory_top_k=settings.agent_memory_user_top_k,
     )
     app.state.a2a = create_a2a_agent(settings, llm=app.state.lesson_llm)
+    if getattr(settings, "agent_a2a_enabled", True):
+        from types import SimpleNamespace
+
+        app.state.a2a_team = create_team_orchestrator(
+            SimpleNamespace(
+                memory=app.state.memory,
+                rag=app.state.rag,
+                llm=app.state.memory_llm,
+                external_search=external_search,
+            ),
+            store=app.state.a2a.store if app.state.a2a is not None else None,
+        )
+    else:
+        app.state.a2a_team = None
     try:
         yield
     finally:

@@ -465,6 +465,11 @@ async function main() {
       (card.body?.skills || []).some((skill) => skill.id === "lesson_review"),
       "Agent Card 缺少 lesson_review 技能"
     );
+    const teamSkills = ["chat_team", "student_analyst", "lesson_critic", "resource_scout"];
+    assert(
+      teamSkills.every((id) => (card.body?.skills || []).some((skill) => skill.id === id)),
+      `Agent Card 缺少多智能体协同技能：${teamSkills.join(", ")}`
+    );
     assert(String(card.body?.url || "").endsWith("/a2a"), `Agent Card url 异常：${card.body?.url}`);
     const a2aStarted = Date.now();
     const review = await requestJson(`${bffUrl}/api/a2a/lesson-review`, {

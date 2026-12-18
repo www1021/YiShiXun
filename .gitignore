@@ -32,3 +32,5 @@ agent-service/.smoke-data/
 agent-service/.eval-chat-data/
 .ruff_cache/
 .uv-cache/
+agent-service/.profile-data/
+agent-service/.e2e-team-data/

@@ -1,0 +1,349 @@
+{
+  "updatedAt": "2026-12-18T13:44:29.821Z",
+  "model": "qwen2.5:7b",
+  "skipLesson": false,
+  "chats": [
+    {
+      "text": "用一句话说明分数的意义。",
+      "error": "",
+      "totalSeconds": 30.184,
+      "headersSeconds": 0.27,
+      "ttftSeconds": 0.78,
+      "generationSeconds": 1.414,
+      "afterLastDeltaSeconds": 27.989,
+      "evaluationSeconds": 0,
+      "firstArtifactSeconds": 5.995,
+      "deltaCount": 30,
+      "visibleChars": 70
+    },
+    {
+      "text": "帮我写一段 100 字以内的《分数的意义》课堂导入。",
+      "error": "",
+      "totalSeconds": 38.962,
+      "headersSeconds": 0.056,
+      "ttftSeconds": 0.535,
+      "generationSeconds": 11.448,
+      "afterLastDeltaSeconds": 26.979,
+      "evaluationSeconds": 0,
+      "firstArtifactSeconds": null,
+      "deltaCount": 281,
+      "visibleChars": 521
+    }
+  ],
+  "classroomTurnSeconds": 14.59,
+  "lesson": {
+    "totalSeconds": 66.379,
+    "error": "",
+    "phases": [
+      {
+        "phase": "理解课程信息",
+        "atSeconds": 0.003
+      },
+      {
+        "phase": "检索课标与教材依据",
+        "atSeconds": 0.004
+      },
+      {
+        "phase": "检索课标与教材依据",
+        "atSeconds": 0.047
+      },
+      {
+        "phase": "撰写教案初稿",
+        "atSeconds": 22.474
+      },
+      {
+        "phase": "教研评审打分",
+        "atSeconds": 34.499
+      },
+      {
+        "phase": "按评审意见修订",
+        "atSeconds": 57.064
+      },
+      {
+        "phase": "复审修订稿",
+        "atSeconds": 66.368
+      },
+      {
+        "phase": "定稿教案",
+        "atSeconds": 66.372
+      },
+      {
+        "phase": "诊断薄弱维度",
+        "atSeconds": 66.379
+      },
+      {
+        "phase": "保存训练结果",
+        "atSeconds": 66.379
+      }
+    ],
+    "revisionCount": 1,
+    "initialScore": 78,
+    "finalScore": 75
+  },
+  "agentRuns": [
+    {
+      "task": "classroom.turn",
+      "latencySeconds": 14.535,
+      "trace": [
+        {
+          "node": "retrieve",
+          "ok": true,
+          "latencySeconds": 0.243,
+          "detail": "retrieve: hits=1 external=1"
+        },
+        {
+          "node": "orchestrate",
+          "ok": true,
+          "latencySeconds": 7.448,
+          "detail": "orchestrate: responders=2 events=0 tips=2 stoppedBy=completed"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 6.662,
+          "detail": "student_actor: 6d72795c-6734-4d93-a94d-7a989a254e8e mode=llm"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 2.73,
+          "detail": "student_actor: 884e636f-6d5e-453c-80d9-1fb5d67046f8 mode=llm"
+        },
+        {
+          "node": "observer",
+          "ok": true,
+          "latencySeconds": 0,
+          "detail": "observer: tips=2"
+        }
+      ]
+    },
+    {
+      "task": "classroom.turn",
+      "latencySeconds": 14.716,
+      "trace": [
+        {
+          "node": "retrieve",
+          "ok": true,
+          "latencySeconds": 0.303,
+          "detail": "retrieve: hits=1 external=1"
+        },
+        {
+          "node": "orchestrate",
+          "ok": true,
+          "latencySeconds": 7.765,
+          "detail": "orchestrate: responders=2 events=0 tips=1 stoppedBy=completed"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 6.503,
+          "detail": "student_actor: ecb7c8cb-ae25-49b0-9945-c06391e846f5 mode=llm"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 2.851,
+          "detail": "student_actor: 82ed83e9-fa4e-4c65-b1dc-081c6acf49b0 mode=llm"
+        },
+        {
+          "node": "observer",
+          "ok": true,
+          "latencySeconds": 0,
+          "detail": "observer: tips=1"
+        }
+      ]
+    },
+    {
+      "task": "classroom.turn",
+      "latencySeconds": 14.926,
+      "trace": [
+        {
+          "node": "retrieve",
+          "ok": true,
+          "latencySeconds": 0.197,
+          "detail": "retrieve: hits=1 external=1"
+        },
+        {
+          "node": "orchestrate",
+          "ok": true,
+          "latencySeconds": 7.533,
+          "detail": "orchestrate: responders=2 events=0 tips=1 stoppedBy=completed"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 3.649,
+          "detail": "student_actor: e2687af3-02c5-4e77-affd-0c60651dfb30 mode=llm"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 7.072,
+          "detail": "student_actor: 0a1e2490-e015-4dc6-ac1c-5ce9e60ddb3a mode=llm"
+        },
+        {
+          "node": "observer",
+          "ok": true,
+          "latencySeconds": 0,
+          "detail": "observer: tips=1"
+        }
+      ]
+    },
+    {
+      "task": "classroom.turn",
+      "latencySeconds": 14.949,
+      "trace": [
+        {
+          "node": "retrieve",
+          "ok": true,
+          "latencySeconds": 0.184,
+          "detail": "retrieve: hits=1 external=1"
+        },
+        {
+          "node": "orchestrate",
+          "ok": true,
+          "latencySeconds": 7.362,
+          "detail": "orchestrate: responders=2 events=0 tips=1 stoppedBy=completed"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 3.627,
+          "detail": "student_actor: 5fd2fa62-bd8b-4efc-807e-3f7aea116960 mode=llm"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 7.274,
+          "detail": "student_actor: eba4080c-5e3a-47ba-8aad-5640f8183e57 mode=llm"
+        },
+        {
+          "node": "observer",
+          "ok": true,
+          "latencySeconds": 0,
+          "detail": "observer: tips=1"
+        }
+      ]
+    },
+    {
+      "task": "classroom.turn",
+      "latencySeconds": 13.934,
+      "trace": [
+        {
+          "node": "retrieve",
+          "ok": true,
+          "latencySeconds": 0.191,
+          "detail": "retrieve: hits=1 external=1"
+        },
+        {
+          "node": "orchestrate",
+          "ok": true,
+          "latencySeconds": 6.945,
+          "detail": "orchestrate: responders=2 events=0 tips=1 stoppedBy=completed"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 6.693,
+          "detail": "student_actor: 6d949ed4-1085-40bc-94e6-afcbb09fbb8b mode=llm"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 3.108,
+          "detail": "student_actor: 956f0095-f437-4105-b30f-6cf90d84173e mode=llm"
+        },
+        {
+          "node": "observer",
+          "ok": true,
+          "latencySeconds": 0,
+          "detail": "observer: tips=1"
+        }
+      ]
+    },
+    {
+      "task": "classroom.turn",
+      "latencySeconds": 12.285,
+      "trace": [
+        {
+          "node": "retrieve",
+          "ok": true,
+          "latencySeconds": 0.212,
+          "detail": "retrieve: hits=1 external=1"
+        },
+        {
+          "node": "orchestrate",
+          "ok": true,
+          "latencySeconds": 6.672,
+          "detail": "orchestrate: responders=2 events=0 tips=1 stoppedBy=completed"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 5.306,
+          "detail": "student_actor: ae6a5605-03b2-47d5-bd84-dc56246798f1 mode=llm"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 2.476,
+          "detail": "student_actor: c59dbfc8-02c5-4d34-bbc4-8041a2fe8dda mode=llm"
+        },
+        {
+          "node": "observer",
+          "ok": true,
+          "latencySeconds": 0,
+          "detail": "observer: tips=1"
+        }
+      ]
+    },
+    {
+      "task": "classroom.turn",
+      "latencySeconds": 14.608,
+      "trace": [
+        {
+          "node": "retrieve",
+          "ok": true,
+          "latencySeconds": 0.192,
+          "detail": "retrieve: hits=1 external=1"
+        },
+        {
+          "node": "orchestrate",
+          "ok": true,
+          "latencySeconds": 7.675,
+          "detail": "orchestrate: responders=2 events=0 tips=1 stoppedBy=completed"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 3.956,
+          "detail": "student_actor: d031eb8f-6744-4183-910c-6da452cda727 mode=llm"
+        },
+        {
+          "node": "student_actor",
+          "ok": true,
+          "latencySeconds": 6.491,
+          "detail": "student_actor: b5ba028f-9115-482c-ae52-31a3700ac348 mode=llm"
+        },
+        {
+          "node": "observer",
+          "ok": true,
+          "latencySeconds": 0,
+          "detail": "observer: tips=1"
+        }
+      ]
+    }
+  ],
+  "llmUsageByTask": [
+    {
+      "task": "chat.stream",
+      "calls": 2,
+      "avgLatencySeconds": 8.795
+    },
+    {
+      "task": "training.evaluation",
+      "calls": 2,
+      "avgLatencySeconds": 25.574
+    }
+  ]
+}

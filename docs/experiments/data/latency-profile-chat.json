@@ -1,0 +1,35 @@
+{
+  "updatedAt": "2026-12-18T13:49:47.365Z",
+  "model": "qwen2.5:7b",
+  "mode": "chat-only",
+  "chats": [
+    {
+      "text": "用一句话说明分数的意义。",
+      "error": "",
+      "totalSeconds": 37.945,
+      "headersSeconds": 0.275,
+      "ttftSeconds": 1.538,
+      "answerReadySeconds": 8.661,
+      "generationSeconds": 1.859,
+      "afterLastDeltaSeconds": 34.547,
+      "evaluationSeconds": 0,
+      "firstArtifactSeconds": null,
+      "deltaCount": 44,
+      "visibleChars": 99
+    },
+    {
+      "text": "帮我写一段 100 字以内的《分数的意义》课堂导入。",
+      "error": "",
+      "totalSeconds": 40.383,
+      "headersSeconds": 0.069,
+      "ttftSeconds": 0.615,
+      "answerReadySeconds": 9.45,
+      "generationSeconds": 8.831,
+      "afterLastDeltaSeconds": 30.936,
+      "evaluationSeconds": 0,
+      "firstArtifactSeconds": null,
+      "deltaCount": 204,
+      "visibleChars": 397
+    }
+  ]
+}

@@ -106,11 +106,12 @@ flowchart LR
 | 备课：单次生成 vs 反思闭环 | 5 课题 × 2 重复，独立评委 `qwen2.5:14b` | 闭环盲评 **7:3** 胜、均分 82.8 → 85.3，但耗时 36.3s → 112.7s（3.1 倍）、调用 1 → 4 次；7B 自评时曾 2:1 偏向单次 → 结论依赖评委，n=10 符号检验 p≈0.34 不显著，默认阈值仍保留 80 |
 | 记忆：开 vs 关 | 10 轮 × 2 重复（20 样本），独立评委 `qwen2.5:14b` | 注入 20/20 轮，盲评开记忆 **12:8**（p≈0.50 不显著）、延迟无显著差异（9.51s vs 9.16s）；开记忆时沉默学生出现 3 次 silent（关 0 次），体现“强化画像”的双刃性 |
 | Prompt 版本：调度 v0→v1 / 评审 v1→v2 | 调度 3 主题 × 4 轮 × 2 重复；评审 3 课题 | 调度：每轮平均回应 1.29→**2.0** 人、会话类型覆盖 3.5→**4.83**、`off_topic` 占比 41.9%→**16.7%**；评审：打分 85/85/85→**82/80/82** 且 3/3 给出具体问题（详见[实验 05](docs/experiments/05-prompt-versions.md)） |
+| 用户长期记忆：解析 / 抽取 / 注入 | 显式解析 34 条 golden；7B 抽取 20 段对话标注集；真实 BFF 主对话 4 题 × 开关 | 显式解析 **34/34**、负例零误触发；7B 抽取对话召回 **92.9%**、条目有效 **93.8%**、噪声误抽 20%、kind 80%（修正 `confidence:0.0` 示例后 16/16 入库）；主对话 A/B 有记忆 **4/4** 命中、关闭开关 **0/4** 注入（详见[实验 06](docs/experiments/06-user-memory.md)） |
 
 <details>
 <summary>测试与实验覆盖</summary>
 
-- **Node**：`npm run test:ai` 58 passed（网关 / 评委 / Prompt / 工具循环 / 课堂调度 / 调控 / Python 运行时契约 / 运行轨迹映射 / 教案工作流适配 / MCP / A2A Client / 用户记忆格式化与注入 / 匿名用户上下文），`npm run test:knowledge` 1 passed。
+- **Node**：`npm run test:ai` 59 passed（网关 / 评委 / Prompt / 工具循环 / 课堂调度 / 调控 / Python 运行时契约 / 运行轨迹映射 / 教案工作流适配 / MCP / A2A Client / 用户记忆格式化与注入 / 匿名用户上下文与 multipart 上下文恢复），`npm run test:knowledge` 1 passed。
 - **Python**：`pytest` 92 passed / 2 skipped（Qdrant 集成与 MCP Node 联调需环境变量开关；Filesystem MCP 集成用例在已 `npm install` 时默认运行；A2A 用例覆盖 Agent Card、message/send、tasks/get 轮询、规则回退与 JSON-RPC 错误码；记忆用例覆盖开关/编辑/画像/显式记住/抽取、四条链路注入、多用户隔离与旧画像表迁移），mock LLM 不消耗真实 token。
 - **真实模型冒烟**：本地 `qwen2.5:7b` + `bge-m3`；A2A 教研评审约 12–19s（综合得分 75–82，5 步运行记录）；课堂回合约 15s、引用记忆 2–3 条；教案流式生成约 52–90s（6 章节，外部 MCP 引用 1 条）；`npm run smoke` 13/13 通过（含记忆向量、用户记忆增改删与开关、跨用户隔离 403、外部 MCP 引用与 A2A 运行记录断言）。
 
@@ -169,6 +170,9 @@ npm run a2a:demo                                  # 纯 A2A：Agent Card 发现 
 npm run a2a:demo -- --blocking                    # 同步模式：message/send 直接等评审完成
 npm run a2a:demo -- --via-bff                     # 经 Node BFF 调用，并写入「运行诊断」（a2a.lesson_review）
 
+# 用户长期记忆评测（解析 / 抽取 / 注入检查 + 主对话真实链路 A/B，需本机 Ollama）
+npm run eval:user-memory                          # 约 5 分钟；只跑确定性部分：uv run --directory agent-service python scripts/user_memory_eval.py --skip-llm
+
 # 集成测试（需真实环境）
 RAG_QDRANT_INTEGRATION=1 uv run --directory agent-service pytest tests/test_qdrant_integration.py
 MCP_NODE_INTEGRATION=1   uv run --directory agent-service pytest tests/test_mcp_client.py   # Node /mcp 联调
@@ -220,7 +224,7 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 ## 文档
 
 - [架构设计](docs/architecture.md)：架构图、课堂时序图、接口清单、配置与取舍
-- [实验复盘](docs/experiments/)：[RAG 2.0](docs/experiments/01-rag.md) · [课堂多智能体](docs/experiments/02-classroom-multiagent.md) · [备课工作流](docs/experiments/03-lesson-workflow.md) · [长期记忆](docs/experiments/04-memory.md) · [Prompt 版本 A/B](docs/experiments/05-prompt-versions.md)
+- [实验复盘](docs/experiments/)：[RAG 2.0](docs/experiments/01-rag.md) · [课堂多智能体](docs/experiments/02-classroom-multiagent.md) · [备课工作流](docs/experiments/03-lesson-workflow.md) · [长期记忆](docs/experiments/04-memory.md) · [Prompt 版本 A/B](docs/experiments/05-prompt-versions.md) · [用户记忆评测](docs/experiments/06-user-memory.md)
 - [面试一页纸](docs/interview-notes.md)：项目亮点、技术选型与诚实边界
 - [Agent 改造规划](docs/agent-upgrade-plan.md)：目标架构、里程碑与指标
 
@@ -228,7 +232,7 @@ uv run --directory agent-service python scripts/langfuse_datasets.py --sync --ru
 
 - 真实模型 A/B 样本较小（3 轮 / 3 课题、单次运行、同模型盲评），仅作方向性信号，不宣称统计显著；
 - 默认运行时为 `python`（`AGENT_RUNTIME=node` 可切回旧 TS 实现）；教案的生成与优化（`generate` / `refine`）都走 Python LangGraph 工作流并推送逐节点进度（检索 → 初稿/诊断 → 评审打分 → 修订 → 复评 → 定稿），失败自动回退 Node 链；
-- 长期记忆按 `student_type` 聚合而非学生个体；召回阈值为保守默认（`AGENT_MEMORY_MIN_VECTOR_SCORE=0.55`，bge-m3 对无关文本约 0.3–0.5），短查询语义命中偏保守，可按需调低；用户记忆的自动提炼只在主对话回答结束后后台触发（教案/课堂/说课只读不写），画像自动生成依赖本地 7B 模型，模型不可用时退回确定性整理；
+- 长期记忆按 `student_type` 聚合而非学生个体；召回阈值为保守默认（`AGENT_MEMORY_MIN_VECTOR_SCORE=0.55`，bge-m3 对无关文本约 0.3–0.5），短查询语义命中偏保守，可按需调低；用户记忆的自动提炼只在主对话回答结束后后台触发（教案/课堂/说课只读不写），画像自动生成依赖本地 7B 模型，模型不可用时退回确定性整理；7B 自动抽取仍有噪声（20 段标注集：对话召回 92.9%、条目有效 93.8%、噪声误抽 20%、kind 80%），显式解析与注入检查由 `npm run eval:user-memory` 可复现；
 - 多用户隔离基于**匿名身份**而非登录鉴权：前端首次访问写入 `ysx_uid` cookie（BFF 同时接受 `X-User-Id` 请求头），记忆 / 画像 / 开关 / 学生表现记忆按该 id 隔离；清空 cookie 即视为新用户、原数据仍留在库中；匿名 id 可被伪造，不可当作访问控制，请勿直接暴露公网；
 - 本地 7B 模型纯文本约 0.6–0.65s/字，长会话摘要与高并发未压测；本地 Ollama 不返回 token 用量，运行诊断页对 Python 运行显示「—」；教案 draft/revise 单次可能接近 30s，已单独放宽到 90s（`AGENT_LESSON_LLM_TIMEOUT_S`）；
 - 第三方 MCP 资料已接入课堂 / 教案 retrieve 节点，但自动接入目前面向 Filesystem 类 MCP（需支持 `directory_tree` / `read_text_file`），只读取文本类文件（md / txt / json / csv / yaml），不支持 PDF / 图片；资料不写入 RAG 索引，每次检索按需读取并缓存 30s；Filesystem MCP 默认 `--read-only` 只读挂载示例目录；

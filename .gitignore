@@ -29,5 +29,6 @@ __pycache__/
 .pytest_cache/
 agent-service/.pytest-tmp/
 agent-service/.smoke-data/
+agent-service/.eval-chat-data/
 .ruff_cache/
 .uv-cache/

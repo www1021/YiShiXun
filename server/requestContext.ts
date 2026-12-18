@@ -86,6 +86,9 @@ export function resolveUserIdFromHeaders(headers: RequestHeaders): {
 
 export function userContextMiddleware(request: Request, response: Response, next: NextFunction): void {
   const { userId, isNew } = resolveUserIdFromHeaders(request.headers);
+  // 记在 request 上：multer 等异步 body 解析完成后会丢失 AsyncLocalStorage 上下文，
+  // 路由内需要用 resumeUserContext(request, next) 恢复同一个 userId（不能重新生成）。
+  (request as Request & { userId?: string }).userId = userId;
   if (isNew) {
     response.cookie(USER_COOKIE, userId, {
       maxAge: COOKIE_MAX_AGE_MS,
@@ -94,4 +97,17 @@ export function userContextMiddleware(request: Request, response: Response, next
     });
   }
   runWithUserId(userId, () => next());
+}
+
+export function requestUserId(request: Request): string {
+  const stored = (request as Request & { userId?: string }).userId;
+  if (isValidUserId(stored)) {
+    return stored;
+  }
+  return resolveUserIdFromHeaders(request.headers).userId;
+}
+
+/** 在异步中间件（如 multer）之后恢复当前请求的用户上下文。 */
+export function resumeUserContext(request: Request, next: NextFunction): void {
+  runWithUserId(requestUserId(request), () => next());
 }

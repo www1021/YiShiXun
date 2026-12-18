@@ -12,7 +12,8 @@ USER_MEMORY_KINDS = ("preference", "fact", "note")
 MEMORY_EXTRACTOR_SYSTEM = (
     "你是长期记忆抽取器。请从给定文本中只抽取对后续教学或辅导有复用价值的稳定信息"
     "（教师偏好、学生表现规律、有效教学策略），忽略寒暄和一次性细节。"
-    "只输出 JSON：{\"memories\":[{\"text\":\"不超过 80 字的中文记忆\",\"kind\":\"preference|fact|performance|strategy|note\",\"confidence\":0.0}]}，"
+    "confidence 为 0 到 1 之间的小数，表示该信息稳定、值得长期记住的程度（例如 0.85）。"
+    "只输出 JSON：{\"memories\":[{\"text\":\"不超过 80 字的中文记忆\",\"kind\":\"preference|fact|performance|strategy|note\",\"confidence\":0.85}]}，"
     "最多 5 条；没有值得记住的内容就返回 {\"memories\":[]}。"
 )
 
@@ -24,7 +25,8 @@ USER_MEMORY_EXTRACTOR_SYSTEM = (
     "- 注意事项：用户明确纠正、强调或希望避免的做法。\n"
     "忽略寒暄、一次性任务细节、助手自己的回答内容和临时上下文；每条写成不依赖上下文也能看懂的短句"
     "（不超过 60 字，不加引号，不加“用户说”前缀），不要编造。\n"
-    "只输出 JSON：{\"memories\":[{\"text\":\"...\",\"kind\":\"preference|fact|note\",\"confidence\":0.0}]}，"
+    "confidence 为 0 到 1 之间的小数，表示该信息稳定、值得长期记住的程度（例如 0.85）。\n"
+    "只输出 JSON：{\"memories\":[{\"text\":\"...\",\"kind\":\"preference|fact|note\",\"confidence\":0.85}]}，"
     "最多 3 条；没有值得记住的内容就返回 {\"memories\":[]}。"
 )
 
@@ -32,13 +34,15 @@ _MEMORY_PROMPT = "来源类型：{kind}\n原始文本：\n{text}\n请抽取值�
 _USER_MEMORY_PROMPT = "对话内容：\n{text}\n请抽取关于用户本人的长期记忆。"
 
 _REMEMBER_RE = re.compile(
-    r"^\s*(?:请|麻烦|你)?\s*(?:帮我|给我)?\s*(?:记住|记一下|记下|记牢)[:：,，\s]*(.+?)\s*$",
+    r"^\s*(?:请|麻烦)?\s*(?:你)?\s*(?:帮我|给我)?\s*(?:记住|记一下|记下|记牢)[:：,，\s]*(.+?)\s*$",
     re.S,
 )
 _SENSITIVE_RE = re.compile(r"密码|口令|验证码|身份证|银行卡|信用卡|住址|护照|手机号|微信号")
 _QUESTION_TAIL_RE = re.compile(r"[?？]\s*$|[吗呢]\s*$")
-_PREFERENCE_RE = re.compile(r"偏好|喜欢|习惯|希望|不喜欢|不要|要求|每次|每节课|尽量|避免|风格|擅长|不擅长")
-_FACT_RE = re.compile(r"我是|我在|任教|带的|年级|学科|师范生|实习|学生|班|学校|专业")
+_PREFERENCE_RE = re.compile(
+    r"偏好|喜欢|习惯|希望|不喜欢|不要|要求|每次|每节课|尽量|避免|风格|擅长|不擅长|多给|都要"
+)
+_FACT_RE = re.compile(r"我是|我在|我教|所教|教的|任教|带的|年级|学科|师范生|实习|学生|班|学校|专业")
 
 
 def sanitize_memory_candidates(

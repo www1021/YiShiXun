@@ -529,6 +529,7 @@ async def test_memory_settings_disable_and_update_and_kinds(tmp_path):
 async def test_profile_store_and_deterministic_summary(tmp_path):
     from app.memory.extract import (
         build_user_profile,
+        infer_user_memory_kind,
         parse_remember_command,
         summarize_memories_deterministic,
     )
@@ -579,6 +580,14 @@ async def test_profile_store_and_deterministic_summary(tmp_path):
     assert parse_remember_command("记住我的密码是 abc123") == []
     assert parse_remember_command("记住我喜欢情境导入吗？") == []
     assert parse_remember_command("今天天气不错") == []
+    # 评测发现的口语说法与类型推断（见 docs/experiments/06-user-memory.md）
+    assert parse_remember_command("麻烦你记住：我习惯用小组合作的方式组织课堂") == [
+        "我习惯用小组合作的方式组织课堂"
+    ]
+    assert parse_remember_command("麻烦你帮我记住：我教初二数学") == ["我教初二数学"]
+    assert infer_user_memory_kind("我教初中数学") == "fact"
+    assert infer_user_memory_kind("批改作业时多给鼓励性评语") == "preference"
+    assert infer_user_memory_kind("以后出练习题都要标注难度星级") == "preference"
 
 
 async def test_classroom_injects_user_profile_and_teacher_memory(tmp_path):

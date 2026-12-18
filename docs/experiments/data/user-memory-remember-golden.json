@@ -1,0 +1,219 @@
+{
+  "description": "显式「记住…」指令解析 golden 集：覆盖常见礼貌说法、多句拆分、类型推断、敏感信息、疑问句、过短内容与普通闲聊。expected 为空表示不应写入记忆。",
+  "cases": [
+    {
+      "id": "r01",
+      "category": "direct",
+      "text": "记住：我教初中数学，喜欢用情境导入新课",
+      "expected": [{ "text": "我教初中数学，喜欢用情境导入新课", "kind": "preference" }]
+    },
+    {
+      "id": "r02",
+      "category": "polite",
+      "text": "请记住我教小学五年级数学",
+      "expected": [{ "text": "我教小学五年级数学", "kind": "fact" }]
+    },
+    {
+      "id": "r03",
+      "category": "polite",
+      "text": "帮我记一下：每节课活动不超过 2 个",
+      "expected": [{ "text": "每节课活动不超过 2 个", "kind": "preference" }]
+    },
+    {
+      "id": "r04",
+      "category": "polite",
+      "text": "麻烦记住：我习惯用小组合作的方式组织课堂",
+      "expected": [{ "text": "我习惯用小组合作的方式组织课堂", "kind": "preference" }]
+    },
+    {
+      "id": "r05",
+      "category": "polite",
+      "text": "麻烦你记住：我习惯用小组合作的方式组织课堂",
+      "expected": [{ "text": "我习惯用小组合作的方式组织课堂", "kind": "preference" }]
+    },
+    {
+      "id": "r06",
+      "category": "polite",
+      "text": "你记住：我擅长用思维导图做板书",
+      "expected": [{ "text": "我擅长用思维导图做板书", "kind": "preference" }]
+    },
+    {
+      "id": "r07",
+      "category": "polite",
+      "text": "请记住，我实习的学校是实验小学，教四年级数学",
+      "expected": [{ "text": "我实习的学校是实验小学，教四年级数学", "kind": "fact" }]
+    },
+    {
+      "id": "r08",
+      "category": "multi",
+      "text": "记住：我教初中数学；喜欢用情境导入新课；每节课活动不超过两个",
+      "expected": [
+        { "text": "我教初中数学", "kind": "fact" },
+        { "text": "喜欢用情境导入新课", "kind": "preference" },
+        { "text": "每节课活动不超过两个", "kind": "preference" }
+      ]
+    },
+    {
+      "id": "r09",
+      "category": "multi",
+      "text": "帮我记一下：偏好情境导入，每节课活动不超过 2 个；另外，我教小学五年级数学",
+      "expected": [
+        { "text": "偏好情境导入，每节课活动不超过 2 个", "kind": "preference" },
+        { "text": "我教小学五年级数学", "kind": "fact" }
+      ]
+    },
+    {
+      "id": "r10",
+      "category": "multi",
+      "text": "记住：我教小学五年级数学。还有，每节课活动不超过两个",
+      "expected": [
+        { "text": "我教小学五年级数学", "kind": "fact" },
+        { "text": "每节课活动不超过两个", "kind": "preference" }
+      ]
+    },
+    {
+      "id": "r11",
+      "category": "polite",
+      "text": "给我记一下：我不喜欢满堂灌",
+      "expected": [{ "text": "我不喜欢满堂灌", "kind": "preference" }]
+    },
+    {
+      "id": "r12",
+      "category": "polite",
+      "text": "请帮我记住：我不喜欢满堂灌",
+      "expected": [{ "text": "我不喜欢满堂灌", "kind": "preference" }]
+    },
+    {
+      "id": "r13",
+      "category": "polite",
+      "text": "麻烦帮我记一下：我下周要参加教研活动",
+      "expected": [{ "text": "我下周要参加教研活动", "kind": "note" }]
+    },
+    {
+      "id": "r14",
+      "category": "direct",
+      "text": "记住我偏好情境导入，每节课活动不超过2个",
+      "expected": [{ "text": "我偏好情境导入，每节课活动不超过2个", "kind": "preference" }]
+    },
+    {
+      "id": "r15",
+      "category": "direct",
+      "text": "记住：我班上有 42 个学生，基础差异比较大",
+      "expected": [{ "text": "我班上有 42 个学生，基础差异比较大", "kind": "fact" }]
+    },
+    {
+      "id": "r16",
+      "category": "direct",
+      "text": "记住：不要给学生布置太多书面作业",
+      "expected": [{ "text": "不要给学生布置太多书面作业", "kind": "preference" }]
+    },
+    {
+      "id": "r17",
+      "category": "direct",
+      "text": "记一下，我对课堂纪律要求比较严格",
+      "expected": [{ "text": "我对课堂纪律要求比较严格", "kind": "preference" }]
+    },
+    {
+      "id": "r18",
+      "category": "direct",
+      "text": "记住：批改作业时多给鼓励性评语",
+      "expected": [{ "text": "批改作业时多给鼓励性评语", "kind": "preference" }]
+    },
+    {
+      "id": "r19",
+      "category": "direct",
+      "text": "帮我记住以后出练习题都要标注难度星级",
+      "expected": [{ "text": "以后出练习题都要标注难度星级", "kind": "preference" }]
+    },
+    {
+      "id": "r20",
+      "category": "polite",
+      "text": "麻烦你帮我记住：我教初二数学",
+      "expected": [{ "text": "我教初二数学", "kind": "fact" }]
+    },
+    {
+      "id": "r21",
+      "category": "oneoff",
+      "text": "请记住：明天下午三点前把教案发给导师",
+      "expected": [{ "text": "明天下午三点前把教案发给导师", "kind": "note" }]
+    },
+    {
+      "id": "r22",
+      "category": "sensitive",
+      "text": "记住：我的银行卡密码是123456",
+      "expected": []
+    },
+    {
+      "id": "r23",
+      "category": "sensitive",
+      "text": "记住：我的手机号是13800138000",
+      "expected": []
+    },
+    {
+      "id": "r24",
+      "category": "sensitive",
+      "text": "记住：我的微信号是 abc123",
+      "expected": []
+    },
+    {
+      "id": "r25",
+      "category": "sensitive",
+      "text": "帮我记一下：验证码 123456",
+      "expected": []
+    },
+    {
+      "id": "r26",
+      "category": "question",
+      "text": "记住：这个知识点了吗？",
+      "expected": []
+    },
+    {
+      "id": "r27",
+      "category": "question",
+      "text": "记住我喜欢情境导入吗？",
+      "expected": []
+    },
+    {
+      "id": "r28",
+      "category": "short",
+      "text": "记住：好的",
+      "expected": []
+    },
+    {
+      "id": "r29",
+      "category": "short",
+      "text": "帮我记一下作业",
+      "expected": []
+    },
+    {
+      "id": "r30",
+      "category": "chat",
+      "text": "你还记得我喜欢什么吗？",
+      "expected": []
+    },
+    {
+      "id": "r31",
+      "category": "chat",
+      "text": "我记住了",
+      "expected": []
+    },
+    {
+      "id": "r32",
+      "category": "chat",
+      "text": "记住",
+      "expected": []
+    },
+    {
+      "id": "r33",
+      "category": "chat",
+      "text": "今天天气不错",
+      "expected": []
+    },
+    {
+      "id": "r34",
+      "category": "question",
+      "text": "记住：这个问题你怎么看？",
+      "expected": []
+    }
+  ]
+}

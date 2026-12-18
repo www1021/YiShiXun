@@ -225,7 +225,7 @@ Langfuse（可选）：配置 `LANGFUSE_PUBLIC_KEY/SECRET_KEY` 后自动上报 t
 ```bash
 npm run test:ai     # Node AI 单测（47 用例，含契约/回退/控制/教案适配/外部引用/运行轨迹映射）
 npm run test:knowledge
-npm run test:agent  # pytest（89 passed / 2 skipped；集成用例需 env 开关）
+npm run test:agent  # pytest（92 passed / 2 skipped；集成用例需 env 开关）
 npm run eval:validate
 ```
 
@@ -244,6 +244,7 @@ npm run eval:validate
 - **MCP 多服务器（第三方接入）**：`McpServerRegistry` 统一管理内置 Node（Streamable HTTP）与外部 MCP（stdio / HTTP），每次调用建立短连接（`session()` 供同一连接内连续调用，避免反复拉起子进程）；服务器状态探测并发执行并缓存 30s，单台失败只标记该服务器 `error`，不影响其他服务器；官方 Filesystem MCP 默认以 `--read-only` 只读挂载 `agent-service/data/mcp-files`（示例教研资料），`AGENT_MCP_SERVERS` 用 JSON 追加任意 MCP（如 fetch）。外部 MCP 教研资料已接入课堂/教案 retrieve 节点（`McpKnowledgeSource`，零 LLM 成本、按需读取、30s 缓存、失败不阻塞），目前自动接入面向支持 `directory_tree`/`read_text_file` 的 Filesystem 类 MCP，只读文本类文件，不写入 RAG 索引；其他 MCP 工具仍可在「运行诊断 → MCP 工具」与 `/api/mcp/*` 发现与试调用。
 - **A2A 协议演示（非产品主链路）**：`agent-service/app/a2a/` 把备课 critic 包装为「教研评审 Agent」，暴露 Agent Card 与 JSON-RPC `POST /a2a`（`message/send` / `tasks/get` / `tasks/cancel`），Task 状态 `submitted → working → completed | failed`，Artifact 含结构化评审（data）与 Markdown 报告（text）；`review_lesson_draft` 与教案工作流 critic 节点共用同一实现，模型不可用时回退规则评审并在 `metadata.source` 标注。BFF 的 `POST /api/a2a/lesson-review` 作为 A2A 客户端调用并写入运行诊断（`a2a.lesson_review`），`npm run a2a:demo` 直连演示协议。局限：Task 存内存（TTL 1h，重启清空），不支持 streaming / push notification / 取消任务，仅 1 个技能；用于讲清「MCP 管工具、A2A 管 agent 间协作」。
 - **运行诊断与冒烟**：Python 运行时的节点 trace（`retrieve / orchestrate / student_actor / observer / draft / critic / revise`）经 `pythonTraceToAgentSteps` 映射为统一轨迹并写入 `agent_runs`，前端「运行诊断」页按任务筛选展示；本地 Ollama 不返回 token 用量，此类记录 token 记 0、页面显示「—」。`npm run smoke` 在独立端口（18790 / 18787）起服务并跑通健康检查 → 记忆（含向量召回状态）→ 豆包式用户记忆（新增 / 编辑 / 开关拦截 / 显式「记住…」/ 跨用户隔离 403 / 自动清理）→ MCP → A2A（Agent Card 发现 + 教研评审 + 运行记录）→ 检索 → 建课 → 课堂回合 → 运行记录 → 教案流式生成（含外部 MCP 引用断言），不依赖已有 dev 进程；每次冒烟使用独立匿名用户 id，不污染开发库里的个人记忆与画像。教案 draft/revise 单次输出较长，单独使用 90s 超时（`AGENT_LESSON_LLM_TIMEOUT_S`），避免本地 7B 贴近 30s 超时回退模板。
+- **用户长期记忆可复现评测**（2026-12-18，`npm run eval:user-memory`，详见 `docs/experiments/06-user-memory.md`）：显式「记住…」解析 34 条 golden 34/34、负例零误触发；7B 自动抽取 20 段对话（14 正例 + 5 噪声 + 1 边界）对话召回 92.9%、条目有效 93.8%、噪声误抽 20%、kind 80%；四条链路提示词注入检查 6/6；真实 BFF 主对话 A/B（4 题 × 真实开关）有记忆 4/4 命中、无记忆 0/4，SSE `memory` 事件 4/4 vs 0/4。评测暴露并修复：抽取提示词示例 `confidence:0.0` 被 7B 照抄导致自动抽取全部被阈值拦截；multer 回调丢失 AsyncLocalStorage 上下文导致主对话记忆静默失效（`resumeUserContext`）。
 - **真实 A/B 已跑但样本小**（2026-12-17，本地 qwen2.5:7b，详见 `docs/experiments/` 与 `docs/experiments/data/`）：课堂 node vs python（3 主题 × 4 轮 × 2 重复 = 24 轮/运行时，独立 14B 评委盲评 python 14:10、p≈0.54 不显著；python 均轮 19.7s vs 32.6s、LLM 100% vs 61.9%；node 每会话 5 类学生/2.63 人/轮/27 事件更丰富）；备课单次 vs 反思闭环（3 课题 7B 自评时盲评单次 2:1；扩到 5 课题 × 2 重复 + 独立 14B 评委后闭环 7:3 胜、82.8→85.3，但耗时 3.1 倍、p≈0.34 不显著）；记忆开/关（10 轮 × 2 重复 = 20 样本，独立 14B 评委盲评 12:8、p≈0.50 不显著、延迟无显著差异）。均未达统计显著，只作方向性信号；下一步用非 Qwen 系列评委复核。
 - **Langfuse 未配置真实云端 key**：traces/prompt/datasets 代码链路已接入并通过无 key no-op 与 fake client 单测，但未在真实 Langfuse 项目上验证上报与 dataset experiment（与 Node 侧一致，属可选观测能力）。
 - **不做**：全量 Python 重写、前端重做、同时引入多个向量库、为凑关键词堆砌组件。

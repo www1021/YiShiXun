@@ -54,6 +54,7 @@ import {
 import {
   getCurrentUserId,
   resolveUserIdFromHeaders,
+  resumeUserContext,
   runWithUserId,
   userContextMiddleware
 } from "./requestContext.js";
@@ -2817,7 +2818,7 @@ function parseSpeakAudioUpload(
 
   upload.single("audio")(request, response, (error) => {
     if (!error) {
-      next();
+      resumeUserContext(request, next);
       return;
     }
 
@@ -3178,7 +3179,7 @@ function parseChatUpload(
 
   upload.array("files", maxUploadCount)(request, response, (error) => {
     if (!error) {
-      next();
+      resumeUserContext(request, next);
       return;
     }
 
@@ -3203,7 +3204,7 @@ function parseReflectionUpload(
 
   upload.array("files", maxUploadCount)(request, response, (error) => {
     if (!error) {
-      next();
+      resumeUserContext(request, next);
       return;
     }
 

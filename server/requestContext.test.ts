@@ -1,13 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import type { Request, Response } from "express";
 import {
   DEFAULT_USER_ID,
   getCurrentUserId,
   isValidUserId,
   readCookie,
   resolveUserIdFromHeaders,
+  resumeUserContext,
   runWithUserId,
-  USER_COOKIE
+  USER_COOKIE,
+  userContextMiddleware
 } from "./requestContext.js";
 
 test("resolveUserIdFromHeaders prefers header, then cookie, else generates a new id", () => {
@@ -50,4 +53,37 @@ test("runWithUserId scopes current user and propagates across async work", async
   assert.equal(runWithUserId("bad id", () => getCurrentUserId()), DEFAULT_USER_ID);
   // 离开上下文后恢复默认
   assert.equal(getCurrentUserId(), DEFAULT_USER_ID);
+});
+
+test("resumeUserContext restores the resolved user after async multipart parsing", () => {
+  const request = { headers: { "x-user-id": "u_resume" } } as unknown as Request;
+  const response = { cookie: () => undefined } as unknown as Response;
+  let captured = "";
+  userContextMiddleware(request, response, () => {
+    captured = getCurrentUserId();
+  });
+  assert.equal(captured, "u_resume");
+  // 模拟 multer 回调在 AsyncLocalStorage 上下文之外执行
+  let resumed = "";
+  resumeUserContext(request, () => {
+    resumed = getCurrentUserId();
+  });
+  assert.equal(resumed, "u_resume");
+  assert.equal(getCurrentUserId(), DEFAULT_USER_ID);
+
+  // 无 header / cookie 的新用户：resume 必须复用中间件生成并下发的 id，而不是再生成一个
+  const newRequest = { headers: {} } as unknown as Request;
+  const cookieValues: string[] = [];
+  const newResponse = {
+    cookie: (_name: string, value: string) => cookieValues.push(value)
+  } as unknown as Response;
+  let firstId = "";
+  userContextMiddleware(newRequest, newResponse, () => {
+    firstId = getCurrentUserId();
+  });
+  assert.equal(cookieValues.length, 1);
+  assert.equal(cookieValues[0], firstId);
+  resumeUserContext(newRequest, () => {
+    assert.equal(getCurrentUserId(), firstId);
+  });
 });

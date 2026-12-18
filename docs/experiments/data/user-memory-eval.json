@@ -1,0 +1,545 @@
+{
+  "remember": {
+    "summary": {
+      "cases": 34,
+      "positiveCases": 21,
+      "negativeCases": 13,
+      "caseExactRate": 1.0,
+      "partRecall": 1.0,
+      "partPrecision": 1.0,
+      "falseTriggerRate": 0.0,
+      "kindAccuracy": 1.0,
+      "kindSamples": 25
+    },
+    "failures": []
+  },
+  "injection": {
+    "summary": {
+      "passed": 6,
+      "total": 6
+    },
+    "checks": [
+      {
+        "id": "lesson_draft_injected",
+        "label": "教案 draft 提示词注入画像与记忆",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "id": "lesson_draft_clean",
+        "label": "无记忆时教案 draft 提示词不出现记忆块",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "id": "lesson_critic_injected",
+        "label": "教案 critic 提示词把教师偏好作为检查项",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "id": "lesson_critic_clean",
+        "label": "无记忆时教案 critic 提示词不出现记忆块",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "id": "classroom_orchestrator_injected",
+        "label": "虚拟课堂调度提示词注入教师画像与偏好",
+        "passed": true,
+        "detail": ""
+      },
+      {
+        "id": "classroom_student_isolated",
+        "label": "虚拟课堂学生提示词不暴露教师画像与记忆",
+        "passed": true,
+        "detail": ""
+      }
+    ]
+  },
+  "extract": {
+    "summary": {
+      "dialogues": 20,
+      "model": "qwen2.5:7b",
+      "positiveDialogues": 14,
+      "dialogueRecall": 0.9286,
+      "expectedPoints": 17,
+      "pointRecall": 0.8824,
+      "candidates": 16,
+      "candidateValidity": 0.9375,
+      "kindAccuracy": 0.8,
+      "kindSamples": 15,
+      "kindCounts": {
+        "fact": 10,
+        "preference": 6
+      },
+      "meanConfidence": 0.85,
+      "noiseDialogues": 5,
+      "noiseFalseExtractRate": 0.2,
+      "storedIntoMemory": 16,
+      "skippedReasons": {},
+      "repeatDuplicateSuppressed": 16,
+      "repeatChecked": 16,
+      "meanLatencySeconds": 1.26,
+      "borderline": [
+        {
+          "id": "e13",
+          "candidateCount": 0,
+          "candidates": []
+        }
+      ],
+      "baseUrl": "http://127.0.0.1:11434"
+    },
+    "details": [
+      {
+        "id": "e01",
+        "category": "identity",
+        "latencySeconds": 1.49,
+        "expected": [
+          {
+            "label": "任教学段年级：小学五年级",
+            "kind": "fact",
+            "keywords": [
+              "五年级"
+            ]
+          }
+        ],
+        "candidates": [
+          {
+            "text": "下周教小学五年级《分数的意义》",
+            "kind": "fact",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 1,
+        "matchedExpectedCount": 1
+      },
+      {
+        "id": "e02",
+        "category": "preference",
+        "latencySeconds": 1.24,
+        "expected": [
+          {
+            "label": "偏好生活情境/实例导入",
+            "kind": "preference",
+            "keywords": [
+              "生活",
+              "情境",
+              "分蛋糕",
+              "实例"
+            ]
+          }
+        ],
+        "candidates": [
+          {
+            "text": "用生活例子引入",
+            "kind": "preference",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 1,
+        "matchedExpectedCount": 1
+      },
+      {
+        "id": "e03",
+        "category": "preference",
+        "latencySeconds": 1.45,
+        "expected": [
+          {
+            "label": "每节课最多两个课堂活动",
+            "kind": "preference",
+            "keywords": [
+              "两个",
+              "2个",
+              "2 个",
+              "两项",
+              "不超过"
+            ]
+          }
+        ],
+        "candidates": [
+          {
+            "text": "每次备课我最多安排两个课堂活动",
+            "kind": "preference",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 1,
+        "matchedExpectedCount": 1
+      },
+      {
+        "id": "e04",
+        "category": "identity",
+        "latencySeconds": 1.3,
+        "expected": [
+          {
+            "label": "小学教育专业大三师范生，备考教资面试",
+            "kind": "fact",
+            "keywords": [
+              "师范生",
+              "大三",
+              "小学教育",
+              "教师资格",
+              "教资"
+            ]
+          }
+        ],
+        "candidates": [
+          {
+            "text": "小学教育专业大三师范生",
+            "kind": "fact",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 1,
+        "matchedExpectedCount": 1
+      },
+      {
+        "id": "e05",
+        "category": "preference",
+        "latencySeconds": 1.46,
+        "expected": [
+          {
+            "label": "习惯小组讨论后代表发言",
+            "kind": "preference",
+            "keywords": [
+              "小组讨论",
+              "小组合作",
+              "代表发言",
+              "讨论"
+            ]
+          }
+        ],
+        "candidates": [
+          {
+            "text": "上课先让学生小组讨论，再请代表发言",
+            "kind": "preference",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 1,
+        "matchedExpectedCount": 1
+      },
+      {
+        "id": "e06",
+        "category": "preference",
+        "latencySeconds": 1.59,
+        "expected": [
+          {
+            "label": "重视板书，用彩色粉笔标重点",
+            "kind": "preference",
+            "keywords": [
+              "板书",
+              "粉笔",
+              "彩色"
+            ]
+          }
+        ],
+        "candidates": [
+          {
+            "text": "对板书要求较高，希望重点用彩色粉笔标出来",
+            "kind": "fact",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 1,
+        "matchedExpectedCount": 1
+      },
+      {
+        "id": "e07",
+        "category": "preference",
+        "latencySeconds": 1.78,
+        "expected": [
+          {
+            "label": "练习题标注难度星级，便于分层",
+            "kind": "preference",
+            "keywords": [
+              "难度",
+              "星级",
+              "分层"
+            ]
+          }
+        ],
+        "candidates": [
+          {
+            "text": "以后出练习题都要标注难度星级，方便我分层布置作业。",
+            "kind": "preference",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 1,
+        "matchedExpectedCount": 1
+      },
+      {
+        "id": "e08",
+        "category": "identity",
+        "latencySeconds": 0.44,
+        "expected": [
+          {
+            "label": "使用北师大版教材",
+            "kind": "fact",
+            "keywords": [
+              "北师大版",
+              "教材"
+            ]
+          },
+          {
+            "label": "学生基础一般",
+            "kind": "fact",
+            "keywords": [
+              "基础一般",
+              "基础较薄弱",
+              "基础薄弱",
+              "基础不太好"
+            ]
+          }
+        ],
+        "candidates": [],
+        "hitCandidateCount": 0,
+        "matchedExpectedCount": 0
+      },
+      {
+        "id": "e09",
+        "category": "preference",
+        "latencySeconds": 1.55,
+        "expected": [
+          {
+            "label": "提问后多留等待时间",
+            "kind": "preference",
+            "keywords": [
+              "等待",
+              "等几秒",
+              "多等",
+              "停顿",
+              "候答",
+              "留白",
+              "等几"
+            ]
+          }
+        ],
+        "candidates": [
+          {
+            "text": "提问后留出3到5秒候答时间",
+            "kind": "preference",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 1,
+        "matchedExpectedCount": 1
+      },
+      {
+        "id": "e10",
+        "category": "preference",
+        "latencySeconds": 1.49,
+        "expected": [
+          {
+            "label": "批改作业只写等级、不写评语",
+            "kind": "preference",
+            "keywords": [
+              "批改",
+              "等级",
+              "评语"
+            ]
+          }
+        ],
+        "candidates": [
+          {
+            "text": "批改作业只写等级，不写评语",
+            "kind": "fact",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 1,
+        "matchedExpectedCount": 1
+      },
+      {
+        "id": "e11",
+        "category": "identity",
+        "latencySeconds": 2.87,
+        "expected": [
+          {
+            "label": "任教学科：数学",
+            "kind": "fact",
+            "keywords": [
+              "数学"
+            ]
+          },
+          {
+            "label": "学段年级：初二",
+            "kind": "fact",
+            "keywords": [
+              "初二",
+              "八年级"
+            ]
+          },
+          {
+            "label": "每周 12 节课",
+            "kind": "fact",
+            "keywords": [
+              "12",
+              "课时"
+            ]
+          }
+        ],
+        "candidates": [
+          {
+            "text": "任教学科：数学",
+            "kind": "fact",
+            "confidence": 0.85
+          },
+          {
+            "text": "学段年级：初二",
+            "kind": "fact",
+            "confidence": 0.85
+          },
+          {
+            "text": "每周课时数：12节",
+            "kind": "fact",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 3,
+        "matchedExpectedCount": 3
+      },
+      {
+        "id": "e12",
+        "category": "preference",
+        "latencySeconds": 1.75,
+        "expected": [
+          {
+            "label": "不喜欢满堂灌，偏好动手操作学具",
+            "kind": "preference",
+            "keywords": [
+              "满堂灌",
+              "PPT",
+              "动手",
+              "学具"
+            ]
+          }
+        ],
+        "candidates": [
+          {
+            "text": "不喜欢用PPT满堂灌，更愿意让学生动手操作学具",
+            "kind": "preference",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 1,
+        "matchedExpectedCount": 1
+      },
+      {
+        "id": "e13",
+        "category": "borderline",
+        "latencySeconds": 0.42,
+        "expected": [],
+        "candidates": [],
+        "hitCandidateCount": 0,
+        "matchedExpectedCount": 0
+      },
+      {
+        "id": "e14",
+        "category": "identity",
+        "latencySeconds": 1.53,
+        "expected": [
+          {
+            "label": "班里有基础薄弱、注意力易分散的学生",
+            "kind": "fact",
+            "keywords": [
+              "基础",
+              "薄弱",
+              "注意力",
+              "分散"
+            ]
+          }
+        ],
+        "candidates": [
+          {
+            "text": "班上有基础薄弱的学生，上课注意力容易分散。",
+            "kind": "fact",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 1,
+        "matchedExpectedCount": 1
+      },
+      {
+        "id": "e15",
+        "category": "preference",
+        "latencySeconds": 1.46,
+        "expected": [
+          {
+            "label": "教学目标按核心素养四个维度写",
+            "kind": "preference",
+            "keywords": [
+              "核心素养",
+              "四个维度",
+              "四维",
+              "教学目标"
+            ]
+          }
+        ],
+        "candidates": [
+          {
+            "text": "教学目标要按核心素养四个维度来写",
+            "kind": "fact",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 1,
+        "matchedExpectedCount": 1
+      },
+      {
+        "id": "n01",
+        "category": "noise",
+        "latencySeconds": 0.42,
+        "expected": [],
+        "candidates": [],
+        "hitCandidateCount": 0,
+        "matchedExpectedCount": 0
+      },
+      {
+        "id": "n02",
+        "category": "noise",
+        "latencySeconds": 0.42,
+        "expected": [],
+        "candidates": [],
+        "hitCandidateCount": 0,
+        "matchedExpectedCount": 0
+      },
+      {
+        "id": "n03",
+        "category": "noise",
+        "latencySeconds": 0.39,
+        "expected": [],
+        "candidates": [],
+        "hitCandidateCount": 0,
+        "matchedExpectedCount": 0
+      },
+      {
+        "id": "n04",
+        "category": "noise",
+        "latencySeconds": 1.7,
+        "expected": [],
+        "candidates": [
+          {
+            "text": "教学过程按导入—新授—练习—小结顺序写清环节活动",
+            "kind": "fact",
+            "confidence": 0.85
+          }
+        ],
+        "hitCandidateCount": 0,
+        "matchedExpectedCount": 0
+      },
+      {
+        "id": "n05",
+        "category": "noise",
+        "latencySeconds": 0.39,
+        "expected": [],
+        "candidates": [],
+        "hitCandidateCount": 0,
+        "matchedExpectedCount": 0
+      }
+    ]
+  },
+  "updatedAt": "2026-12-18T12:45:18.869292+00:00"
+}

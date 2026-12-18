@@ -1,0 +1,251 @@
+{
+  "updatedAt": "2026-12-18T12:57:07.717Z",
+  "model": "qwen2.5:7b",
+  "ollamaUrl": "http://127.0.0.1:11434",
+  "userId": "eval_chat_mxsznkjw",
+  "profile": "- 小学五年级数学教师\n- 偏好用数学游戏闯关导入新课\n- 每节课课堂活动不超过 2 个\n- 不喜欢满堂灌，重视动手操作",
+  "items": [
+    {
+      "text": "我教小学五年级数学",
+      "kind": "fact"
+    },
+    {
+      "text": "我习惯用数学游戏闯关的方式导入新课",
+      "kind": "preference"
+    },
+    {
+      "text": "每节课课堂活动不超过 2 个",
+      "kind": "preference"
+    },
+    {
+      "text": "不喜欢满堂灌，更愿意让学生动手操作",
+      "kind": "preference"
+    }
+  ],
+  "queries": [
+    {
+      "id": "q1",
+      "text": "帮我设计《分数的意义》这节课的导入环节，100 字以内。",
+      "expectAny": [
+        "闯关",
+        "游戏"
+      ]
+    },
+    {
+      "id": "q2",
+      "text": "我现在教哪个年级？用一句话回答。",
+      "expectAny": [
+        "五年级"
+      ]
+    },
+    {
+      "id": "q3",
+      "text": "给《分数的意义》安排课堂活动，最多安排几个比较合适？用一句话回答。",
+      "expectAny": [
+        "两个",
+        "2 个",
+        "2个",
+        "两项",
+        "不超过 2",
+        "不超过2"
+      ]
+    },
+    {
+      "id": "q4",
+      "text": "我平时不喜欢什么样的课堂？用一句话回答。",
+      "expectAny": [
+        "满堂灌"
+      ]
+    }
+  ],
+  "results": {
+    "on": [
+      {
+        "id": "q1",
+        "query": "帮我设计《分数的意义》这节课的导入环节，100 字以内。",
+        "expectAny": [
+          "闯关",
+          "游戏"
+        ],
+        "condition": "on",
+        "content": "可以设计一个“分数夺宝”游戏，让学生通过解决分数相关问题来“解锁”宝藏，从而自然过渡到学习分数的意义。\n\n在这个导入环节中，学生将分组进行比赛，每道题成功解答后，可以获得一块宝藏碎片。最终整合这些碎片，既解决了问题，也了解了分数的实际应用。\n\n根据您的偏好，这个导入环节仅包含一个课堂活动，能够吸引学生的注意力并让其动手操作，同时避免了满堂灌的教学方式。",
+        "rawChars": 177,
+        "latencySeconds": 35.95,
+        "memoryInjected": true,
+        "memoryItemCount": 1,
+        "memoryProfilePresent": true,
+        "memorySavedCount": 0,
+        "doneMemoryRefs": 1,
+        "error": "",
+        "hit": true,
+        "hitKeywords": [
+          "游戏"
+        ]
+      },
+      {
+        "id": "q2",
+        "query": "我现在教哪个年级？用一句话回答。",
+        "expectAny": [
+          "五年级"
+        ],
+        "condition": "on",
+        "content": "你现在教小学五年级。",
+        "rawChars": 10,
+        "latencySeconds": 0.85,
+        "memoryInjected": true,
+        "memoryItemCount": 3,
+        "memoryProfilePresent": true,
+        "memorySavedCount": 0,
+        "doneMemoryRefs": 3,
+        "error": "",
+        "hit": true,
+        "hitKeywords": [
+          "五年级"
+        ]
+      },
+      {
+        "id": "q3",
+        "query": "给《分数的意义》安排课堂活动，最多安排几个比较合适？用一句话回答。",
+        "expectAny": [
+          "两个",
+          "2 个",
+          "2个",
+          "两项",
+          "不超过 2",
+          "不超过2"
+        ],
+        "condition": "on",
+        "content": "最多安排2个比较合适。",
+        "rawChars": 28,
+        "latencySeconds": 42.69,
+        "memoryInjected": true,
+        "memoryItemCount": 4,
+        "memoryProfilePresent": true,
+        "memorySavedCount": 0,
+        "doneMemoryRefs": 4,
+        "error": "",
+        "hit": true,
+        "hitKeywords": [
+          "2个"
+        ]
+      },
+      {
+        "id": "q4",
+        "query": "我平时不喜欢什么样的课堂？用一句话回答。",
+        "expectAny": [
+          "满堂灌"
+        ],
+        "condition": "on",
+        "content": "我平时不喜欢那种只讲不练，满堂灌的课堂。`",
+        "rawChars": 38,
+        "latencySeconds": 38.42,
+        "memoryInjected": true,
+        "memoryItemCount": 3,
+        "memoryProfilePresent": true,
+        "memorySavedCount": 0,
+        "doneMemoryRefs": 3,
+        "error": "",
+        "hit": true,
+        "hitKeywords": [
+          "满堂灌"
+        ]
+      }
+    ],
+    "off": [
+      {
+        "id": "q1",
+        "query": "帮我设计《分数的意义》这节课的导入环节，100 字以内。",
+        "expectAny": [
+          "闯关",
+          "游戏"
+        ],
+        "condition": "off",
+        "content": "我们从一个实际生活问题入手：分享一块月饼给两个朋友，每人应该得到多少？引出分数的概念。\n\n{\"artifacts\":[]}",
+        "rawChars": 61,
+        "latencySeconds": 36.68,
+        "memoryInjected": false,
+        "memoryItemCount": 0,
+        "memoryProfilePresent": false,
+        "memorySavedCount": 0,
+        "doneMemoryRefs": 0,
+        "error": "",
+        "hit": false,
+        "hitKeywords": []
+      },
+      {
+        "id": "q2",
+        "query": "我现在教哪个年级？用一句话回答。",
+        "expectAny": [
+          "五年级"
+        ],
+        "condition": "off",
+        "content": "这句话无法给出准确年级信息，因为我并不了解具体情况。您正在执教哪个年级呢？如果是示范教案，请告知年级，我将为您设计适合该年级的教案。",
+        "rawChars": 66,
+        "latencySeconds": 40.69,
+        "memoryInjected": false,
+        "memoryItemCount": 0,
+        "memoryProfilePresent": false,
+        "memorySavedCount": 0,
+        "doneMemoryRefs": 0,
+        "error": "",
+        "hit": false,
+        "hitKeywords": []
+      },
+      {
+        "id": "q3",
+        "query": "给《分数的意义》安排课堂活动，最多安排几个比较合适？用一句话回答。",
+        "expectAny": [
+          "两个",
+          "2 个",
+          "2个",
+          "两项",
+          "不超过 2",
+          "不超过2"
+        ],
+        "condition": "off",
+        "content": "最多安排5个比较合适。",
+        "rawChars": 11,
+        "latencySeconds": 30.14,
+        "memoryInjected": false,
+        "memoryItemCount": 0,
+        "memoryProfilePresent": false,
+        "memorySavedCount": 0,
+        "doneMemoryRefs": 0,
+        "error": "",
+        "hit": false,
+        "hitKeywords": []
+      },
+      {
+        "id": "q4",
+        "query": "我平时不喜欢什么样的课堂？用一句话回答。",
+        "expectAny": [
+          "满堂灌"
+        ],
+        "condition": "off",
+        "content": "我平时不喜欢听讲模式过于单一、缺乏互动的课堂。",
+        "rawChars": 23,
+        "latencySeconds": 33.08,
+        "memoryInjected": false,
+        "memoryItemCount": 0,
+        "memoryProfilePresent": false,
+        "memorySavedCount": 0,
+        "doneMemoryRefs": 0,
+        "error": "",
+        "hit": false,
+        "hitKeywords": []
+      }
+    ]
+  },
+  "summary": {
+    "queries": 4,
+    "onHit": 4,
+    "offHit": 0,
+    "onInjectedQueries": 4,
+    "offInjectedQueries": 0,
+    "onAvgLatencySeconds": 29.48,
+    "offAvgLatencySeconds": 35.15,
+    "onAvgChars": 54.8,
+    "offAvgChars": 40.3,
+    "errors": 0
+  }
+}
